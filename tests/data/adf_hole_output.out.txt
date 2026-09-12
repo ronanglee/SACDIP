@@ -1,0 +1,24 @@
+! Excerpt of a real ADF output, kept short on purpose (work plan Phase 1:
+! parser tests run against copied snippets, not the full multi-MB files).
+! Source: paper_PdN4C/1/new_vasp_opt_atoms/n_1s/hole/hole_output.out
+ *  --------------------------------                                           *
+ *   Amsterdam Modeling Suite (AMS)              2023.101                      *
+ *  --------------------------------                                           *
+ 
+Total System Charge             1.00000
+ 
+    Nuclear Charge Density Model:      Point Charge Nuclei                      
+    Core Treatment:                    Frozen Orbital(s)                        
+
+                     spin-alpha   spin-beta
+HOMO (eV):              -7.3336     -7.1879
+LUMO (eV):              -5.6866     -5.6117
+AMS application finished. Exiting.
+NORMAL TERMINATION
+     Total cpu time:     447.97
+<Jun18-2025> <17:05:34>  >>>> AMETS
+<Jun18-2025> <17:05:34>   Bond Energy          -2.41956412 a.u.
+<Jun18-2025> <17:05:34>   Bond Energy         -65.83968962 eV
+<Jun18-2025> <17:05:34>   Bond Energy       -1518.30       kcal/mol
+<Jun18-2025> <17:05:34>  >>>> POPUL
+<Jun18-2025> <17:05:36>  NORMAL TERMINATION

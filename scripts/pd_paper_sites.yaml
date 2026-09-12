@@ -1,0 +1,96 @@
+# The nine Pd single-atom sites of Gleeson et al., ChemSusChem 2026, 19:e71026.
+#
+# This file is data, not code: it says where each site's raw calculations live
+# relative to a --root given on the command line, and what its canonical
+# site_id is.  Rebuild the identification databases with
+#
+#   python scripts/build_dbs.py sites --sites scripts/pd_paper_sites.yaml \
+#       --root <claude_revision> --out-dir <out>
+#
+# Directory-name history that the site_id column normalises away:
+#   paper_               prefix of every XPS/XANES source directory
+#   minus_1_             prefix of the four edge (armchair/zigzag) sites
+#   PdN4C   -> PdN4C10   the C10 ring is implied in the old directory names
+#   Pd4NC_pyridinic -> Pd4N3C10
+#
+# env_map lists only the environments that are NOT pyridinic; the default for an
+# N environment in an M-N-C catalyst is pyridinic (work plan section 5.1).
+
+metal: Pd
+absorber: Pd
+edge: K
+
+sites:
+  - site_id: PdN4C10
+    path: paper_PdN4C
+    xps:
+      calc_dir: new_vasp_opt_atoms
+      cluster_indices: [1, 2, 3, 4]
+      env_include: [n_1s]
+
+  - site_id: PdN4C10+1N
+    path: paper_PdN4C+1N
+    xps:
+      calc_dir: new_vasp_opt_atoms
+      cluster_indices: [1, 2, 3, 4]
+      env_include: [1_n_1s, 3_n_1s, 5_n_1s]
+      env_map:
+        5_n_1s: graphitic
+
+  - site_id: PdN4C8
+    path: paper_PdN4C8
+    xps:
+      calc_dir: new_vasp_opt_atoms
+      cluster_indices: [1, 2, 3, 4]
+      env_include: [n_1s]
+
+  - site_id: PdN4C12
+    path: paper_PdN4C12
+    xps:
+      calc_dir: new_vasp_opt_atoms
+      cluster_indices: [1, 2, 3, 4]
+      env_include: [n_1s]
+
+  # The four edge sites keep their delta-SCF runs under minus_1.
+  - site_id: PdN4CA
+    path: paper_minus_1_PdN4CA
+    xps:
+      calc_dir: minus_1
+      cluster_indices: [1, 2, 3, 4]
+      env_include: [2_n_1s, 3_n_1s]
+
+  - site_id: PdN4CA+1N
+    path: paper_minus_1_PdN4CA+1N
+    xps:
+      calc_dir: minus_1
+      cluster_indices: [1, 2, 3, 4]
+      env_include: [3-n_1s, 4-n_1s, 5-n_1s]
+      env_map:
+        5-n_1s: graphitic
+
+  # PdN4CZ has no cluster 1; its series starts at 2.
+  - site_id: PdN4CZ
+    path: paper_minus_1_PdN4CZ
+    xps:
+      calc_dir: minus_1
+      cluster_indices: [2, 3, 4, 5]
+      env_include: [n_1s]
+
+  - site_id: PdN4CZ+1N
+    path: paper_minus_1_PdN4CZ+1N
+    xps:
+      calc_dir: minus_1
+      cluster_indices: [1, 2, 3, 4]
+      # edge_bound_h_maybe_not_physical_3n1s is excluded: the baseline analysis
+      # never used it (its glob ended in n_1s) and the author's own directory
+      # name flags the geometry as questionable.
+      env_include: [1_n_1s, 5_n_1s]
+      env_map:
+        5_n_1s: graphitic
+
+  - site_id: Pd4N3C10
+    path: paper_Pd4NC_pyridinic
+    xps:
+      calc_dir: new_vasp_opt_atoms
+      cluster_indices: [1, 2, 3, 4]
+      env_include: [0_n_1s, 1_n_1s, 2_n_1s]

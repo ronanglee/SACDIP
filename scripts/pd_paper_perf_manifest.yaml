@@ -1,0 +1,108 @@
+# Performance / formation-energy manifest for the nine Pd sites of
+# Gleeson et al., ChemSusChem 2026, 19:e71026.
+#
+#   python scripts/build_dbs.py perf \
+#       --manifest scripts/pd_paper_perf_manifest.yaml \
+#       --root <e_mnxc/Pd/backups> --out performance.db
+#
+# Paths are relative to --root so that nothing here names a machine.
+#
+# STATUS
+#   * All nine site rows have a vacuum energy.  Six also have an implicit-solvent
+#     one; PdN4C8, PdN4C12 and Pd4N3C10 were never run solvated (see the note
+#     in entries below).
+#   * The gas references are the values the baseline analysis used; they are
+#     recorded here, not in package code, because work plan rule 9.1 forbids a
+#     reference energy anywhere in the package.
+#   * TWO REFERENCES ARE STILL MISSING and are marked TODO below: the graphene
+#     sheet (needed for every formation energy, Phase 2) and H2O (needed for the
+#     computational hydrogen electrode, Phase 6).  Neither file is reachable
+#     from this machine; see docs/open_questions.md.
+#   * The ORR adsorbate rows (OOH*, O*, OH*) are open question 2 and are not
+#     here yet; Phase 6 waits on them.
+
+site_id: _unset          # overridden per entry below
+metal: Pd
+functional: BEEF-vdW
+program: VASP
+
+entries:
+  - {site_id: PdN4C10,     metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4C/OUTCAR.opt}
+  - {site_id: PdN4C10,     metal: Pd, adsorbate: clean, solvation: implicit, outcar: PdN4C/OUTCAR.opt_sol}
+  - {site_id: PdN4C10+1N,  metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4C+1N/OUTCAR.opt}
+  - {site_id: PdN4C10+1N,  metal: Pd, adsorbate: clean, solvation: implicit, outcar: PdN4C+1N/OUTCAR.opt_sol}
+  - {site_id: PdN4C8,      metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4C8/OUTCAR.opt}
+  - {site_id: PdN4C12,     metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4C12/OUTCAR.opt}
+  - {site_id: PdN4CA,      metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4CA/OUTCAR.opt}
+  - {site_id: PdN4CA,      metal: Pd, adsorbate: clean, solvation: implicit, outcar: PdN4CA/OUTCAR.opt_sol}
+  - {site_id: PdN4CA+1N,   metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4CA+1N/OUTCAR.opt}
+  - {site_id: PdN4CA+1N,   metal: Pd, adsorbate: clean, solvation: implicit, outcar: PdN4CA+1N/OUTCAR.opt_sol}
+  - {site_id: PdN4CZ,      metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4CZ/OUTCAR.opt}
+  - {site_id: PdN4CZ,      metal: Pd, adsorbate: clean, solvation: implicit, outcar: PdN4CZ/OUTCAR.opt_sol}
+  - {site_id: PdN4CZ+1N,   metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4CZ+1N/OUTCAR.opt}
+  - {site_id: PdN4CZ+1N,   metal: Pd, adsorbate: clean, solvation: implicit, outcar: PdN4CZ+1N/OUTCAR.opt_sol}
+  - {site_id: Pd4N3C10,    metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: Pd4N3C10/OUTCAR.opt}
+
+  # PdN4C8, PdN4C12 and Pd4N3C10 have no OUTCAR.opt_sol in the formation-energy
+  # backups: the solvated relaxation was never run for them.  Their vacuum rows
+  # are complete, so Table 3 (a vacuum quantity) is unaffected; the solvated
+  # stability of Phase 6 will cover six of the nine sites and must say so
+  # rather than silently fall back to vacuum.
+
+references:
+  # Bulk Pd chemical potential used for every formation energy in the paper.
+  # It is a chemical potential, not a total energy, so it has no thermal terms.
+  - adsorbate: Pd_ref
+    metal: Pd
+    formula: Pd
+    energy_ev: -1.96
+    program: literature
+    functional: BEEF-vdW
+
+  # Gas-phase references.  energy_ev, zpe_ev and h0_ev are the values used by the
+  # baseline analysis; h0_ev is the standard enthalpy H(298.15) - H(0), which
+  # plays the role of the Cp integral in G = E + ZPE + Cp - TS.  geometry,
+  # symmetry_number and spin let the runtime evaluate IdealGasThermo at any
+  # temperature (work plan section 4.3).
+  - adsorbate: H2
+    formula: H2
+    energy_ev: -7.178
+    zpe_ev: 0.27
+    h0_ev: 0.09
+    corr_temperature_k: 298.15
+    ts_ev: 0.0
+    geometry: linear
+    symmetry_number: 2
+    spin: 0.0
+
+  - adsorbate: N2
+    formula: N2
+    energy_ev: -13.935
+    zpe_ev: 0.14
+    h0_ev: 0.09
+    corr_temperature_k: 298.15
+    ts_ev: 0.0
+    geometry: linear
+    symmetry_number: 2
+    spin: 0.0
+
+  - adsorbate: NH3
+    formula: NH3
+    energy_ev: -18.461
+    zpe_ev: 0.89
+    h0_ev: 0.11
+    corr_temperature_k: 298.15
+    ts_ev: 0.0
+    geometry: nonlinear
+    symmetry_number: 3
+    spin: 0.0
+
+  # TODO(open question, docs/open_questions.md): the graphene sheet reference.
+  # Every formation energy in the paper is measured against it and against the
+  # per-carbon chemical potential derived from it, so Phase 2 cannot reproduce
+  # Table 3 without it.  The baseline read it from a project directory that is
+  # not mounted here.  Uncomment and point at the OUTCAR once it is available:
+  #
+  # - {adsorbate: graphene, formula: C, outcar: <path to carbon_sheet OUTCAR.opt>}
+  #
+  # TODO(open question 2): H2O, and the OOH*/O*/OH* adsorbate rows, for Phase 6.

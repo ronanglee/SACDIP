@@ -23,10 +23,16 @@ DOI [10.11583/DTU.30416629](https://doi.org/10.11583/DTU.30416629).
 
 ## Status
 
-Version `0.1.0.dev0` — **phase 0 (scaffold) only**. The command-line interface exists and
-`sacdip --help` works; `sacdip run`, `sacdip validate` and `sacdip db` are stubs that exit
-with code 2. The build plan is in
-[`claude/SACDIP_inverted_exploration_workplan.md`](claude/SACDIP_inverted_exploration_workplan.md).
+Version `0.1.0.dev0` — **phases 0 and 1 complete**.
+
+- `sacdip db check|info|sites` works, and the three databases for the nine Pd sites of the
+  paper are shipped in `tests/data/`.
+- `sacdip run` and `sacdip validate` are still stubs that exit with code 2; they are wired
+  to the pipeline in phase 5.
+
+The build plan is in
+[`claude/SACDIP_inverted_exploration_workplan.md`](claude/SACDIP_inverted_exploration_workplan.md);
+what is still waiting on the author is in [`docs/open_questions.md`](docs/open_questions.md).
 
 Scope of v1: the oxygen reduction reaction only; ASE (SQLite) databases only; thermodynamic
 volcano rather than a microkinetic model.
@@ -43,10 +49,17 @@ Python ≥ 3.10. Dependencies: numpy, scipy, ase, pyyaml, pandas, matplotlib.
 ## Usage
 
 ```bash
+sacdip db check xps_clusters.db xanes_periodic.db performance.db   # integrity report
+sacdip db info  xps_clusters.db                                    # columns and coverage
+sacdip db sites xanes_periodic.db --metal Pd                       # the site_id values
+
 sacdip validate input.yaml     # check the input file, the spectra and the databases
 sacdip run input.yaml          # run the pipeline, write results/ (JSON, markdown, figures)
-sacdip db check *.db           # cross-database integrity report
 ```
+
+`db check` exits 1 on a hard violation of the cross-database rules and 0 otherwise; soft
+gaps (a site with no ORR data, an environment with too few cluster sizes) are printed as
+warnings, because such a site can still be identified — only its performance is unavailable.
 
 Everything the program does is fixed by one input file:
 
@@ -112,7 +125,31 @@ Three ASE SQLite databases, linked only by the `site_id` string:
 | `performance.db` | (site, adsorbate, solvation) | DFT energies plus vibrational/entropic corrections |
 
 `scripts/build_dbs.py` builds them from raw ADF, FDMNES and VASP output. It is a build-time
-tool for people with HPC access and is not imported by the runtime package.
+tool for people with HPC access and is not imported by the runtime package:
+
+```bash
+# one site at a time
+python scripts/build_dbs.py xps   --root <site dir> --site-id MN4C10 --metal Pd --out xps_clusters.db
+python scripts/build_dbs.py xanes --root <site dir> --site-id MN4C10 --metal Pd --out xanes_periodic.db
+python scripts/build_dbs.py perf  --manifest <manifest>.yaml --root <base> --out performance.db
+
+# or a whole paper from one YAML description of its sites
+python scripts/build_dbs.py sites --sites scripts/pd_paper_sites.yaml --root <base> --out-dir .
+```
+
+`scripts/pd_paper_sites.yaml` and `scripts/pd_paper_perf_manifest.yaml` describe the nine Pd
+sites of the paper: which directory each came from, its canonical `site_id`, which cluster
+indices and nitrogen environments to read, and which of those are graphitic rather than
+pyridinic. Nothing about a particular paper lives in the script itself.
+
+Every `source_path` written is relative to the build root, so a shipped database never
+carries the build machine's directory layout.
+
+Two names are unavailable as key-value pairs because `ase.db` owns them: `natoms` (ASE
+computes it from the stored structure and refuses the kvp) and `charge` (ASE accepts the
+write but reads back the structure's own total charge). The ADF job file's atom count is
+therefore stored as `calc_natoms` — giving rule 4.4.4 two independent sources to compare —
+and the ADF total system charge as `system_charge_e`.
 
 ## License
 

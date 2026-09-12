@@ -1,0 +1,584 @@
+"""Integration tests against the shipped Pd databases.
+
+``tests/data/{xps_clusters,xanes_periodic,performance}.db`` were built by
+``scripts/build_dbs.py`` from the raw ADF, FDMNES and VASP output of
+Gleeson et al., ChemSusChem 2026, 19:e71026.  These tests assert what the
+databases must contain for the later phases to be able to reproduce the paper,
+and -- where a published number depends only on extraction -- that it comes out.
+
+The extrapolation itself is Phase 4's; the fit repeated here is the minimal
+one-line version needed to prove the *extracted energies* are right, and is
+deliberately not imported from the package.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from sacdip.db import link, query, schema
+
+#: The nine Pd sites of the paper, by canonical site_id.
+NINE_SITES = [
+    "Pd4N3C10",
+    "PdN4C10",
+    "PdN4C10+1N",
+    "PdN4C12",
+    "PdN4C8",
+    "PdN4CA",
+    "PdN4CA+1N",
+    "PdN4CZ",
+    "PdN4CZ+1N",
+]
+
+#: E_B^VBM per (site, environment) in eV, PDF Table 4 / Figs. S10a-d.
+#: The PDF rounds to one decimal; these are the unrounded reproduction values.
+TABLE_4_EB_VBM = {
+    ("PdN4C10", "n_1s"): 398.495,
+    ("PdN4C10+1N", "1_n_1s"): 399.082,
+    ("PdN4C10+1N", "3_n_1s"): 399.272,
+    ("PdN4C10+1N", "5_n_1s"): 401.575,
+}
+
+
+@pytest.fixture(scope="module")
+def dbs(data_dir):
+    """Paths to the three shipped Pd databases."""
+    return (
+        data_dir / "xps_clusters.db",
+        data_dir / "xanes_periodic.db",
+        data_dir / "performance.db",
+    )
+
+
+@pytest.fixture(scope="module")
+def candidates(dbs):
+    """The nine sites, joined across the three databases."""
+    return link.resolve_candidates(*dbs, metal="Pd", core_level="1s")
+
+
+# --------------------------------------------------------------------------
+# Coverage -- the databases hold the whole paper
+# --------------------------------------------------------------------------
+
+
+def test_all_nine_sites_are_present_in_every_database(dbs):
+    xps, xanes, perf = dbs
+    assert query.site_ids(xps) == NINE_SITES
+    assert query.site_ids(xanes) == NINE_SITES
+    assert query.site_ids(perf) == NINE_SITES
+
+
+def test_site_ids_are_canonical_not_directory_names(dbs):
+    """The build renames PdN4C -> PdN4C10 and Pd4NC_pyridinic -> Pd4N3C10."""
+    xps, _, _ = dbs
+    found = set(query.site_ids(xps))
+    assert "PdN4C10" in found and "Pd4N3C10" in found
+    for stale in ("PdN4C", "Pd4NC_pyridinic", "paper_PdN4C", "minus_1_PdN4CZ"):
+        assert stale not in found
+
+
+def test_the_core_level_is_nitrogen_1s_throughout(dbs):
+    xps, _, _ = dbs
+    assert query.core_levels(xps) == ["1s"]
+    assert {str(r["excited_element"]) for r in query.read_rows(xps, with_data=False)} == {"N"}
+
+
+def test_metal_core_levels_were_not_extracted(dbs):
+    """``pd_1s`` directories are skipped unless --include-metal is given."""
+    xps, _, _ = dbs
+    assert not [
+        r for r in query.read_rows(xps, with_data=False) if "pd" in str(r["env_label"])
+    ]
+
+
+def test_the_integrity_check_finds_no_hard_violation(dbs):
+    """Work plan section 4.4; ``build_dbs.py check`` must exit 0 on these."""
+    report = link.check_databases(*dbs)
+    assert report.violations == []
+    assert sorted(report.sites) == NINE_SITES
+
+
+def test_every_source_path_is_relative(dbs):
+    """A shipped database must not carry the build machine's directory layout.
+
+    Work plan section 8 question 3 and the Phase 7 packaging gate; recorded as a
+    Phase 1 requirement during the Phase 0 QA round.
+    """
+    for path in dbs:
+        for row in query.read_rows(path, with_data=False):
+            source = str(row["source_path"])
+            assert schema.is_relative_source_path(source), f"{path.name}: {source}"
+
+
+def test_every_row_validates_against_its_schema(dbs):
+    """The shipped databases are themselves a test of the schema."""
+    for path, role in zip(dbs, ("xps_clusters", "xanes_periodic", "performance")):
+        for row in query.read_rows(path, with_data=False):
+            schema.validate_row(role, row.kvp, natoms=row.natoms)
+
+
+def test_no_shipped_database_exceeds_the_packaging_limit(dbs):
+    """Phase 7 gate: no test data over 5 MB in the wheel."""
+    for path in dbs:
+        assert path.stat().st_size < 5 * 1024 * 1024
+
+
+# --------------------------------------------------------------------------
+# xps_clusters -- the extracted energies reproduce PDF Table 4
+# --------------------------------------------------------------------------
+
+
+def _extrapolate_vbm(env) -> float:
+    """Return the N -> infinity intercept of E_B^VBM against N**(-1/2).
+
+    E_B^VBM(N) = E(hole) - E(valence hole) for the cluster of N atoms.  The
+    abscissa is N**(-1/2), as in the paper; the baseline notebook plots
+    N**(-1) while labelling the axis N**(-1/2), which is the discrepancy the
+    work plan flags for Phase 4.
+    """
+    sizes = env.complete_sizes
+    x = [env.natoms(index) ** -0.5 for index in sizes]
+    y = [
+        env.runs[index]["hole"]["bond_energy_ev"]
+        - env.runs[index]["valence_hole"]["bond_energy_ev"]
+        for index in sizes
+    ]
+    return float(np.polyfit(x, y, 1)[1])
+
+
+@pytest.mark.parametrize("key,expected", sorted(TABLE_4_EB_VBM.items()))
+def test_table_4_binding_energies_are_reproduced(candidates, key, expected):
+    """PDF Table 4: the published E_B^VBM of the two identified sites.
+
+    This is the end-to-end check on Phase 1: if the ADF parsing, the cluster
+    sizes, the run-type assignment or the site renaming were wrong, these four
+    numbers would move.
+    """
+    site_id, env_label = key
+    sites, _ = candidates
+    candidate = next(c for c in sites if c.site_id == site_id)
+    assert _extrapolate_vbm(candidate.environments[env_label]) == pytest.approx(
+        expected, abs=0.01
+    )
+
+
+def test_the_abscissa_matters(candidates):
+    """N**(-1/2) gives the published number; N**(-1) does not.
+
+    Guards the Phase 4 gate ("1/sqrt(N) not 1/N") from the data side: if someone
+    changes the exponent, this test says by how much the answer moves.
+    """
+    sites, _ = candidates
+    env = next(c for c in sites if c.site_id == "PdN4C10").environments["n_1s"]
+    sizes = env.complete_sizes
+    y = [
+        env.runs[i]["hole"]["bond_energy_ev"]
+        - env.runs[i]["valence_hole"]["bond_energy_ev"]
+        for i in sizes
+    ]
+    inverse_root = float(np.polyfit([env.natoms(i) ** -0.5 for i in sizes], y, 1)[1])
+    inverse = float(np.polyfit([env.natoms(i) ** -1.0 for i in sizes], y, 1)[1])
+    assert inverse_root == pytest.approx(398.495, abs=0.01)
+    assert abs(inverse - 398.495) > 0.05
+
+
+def test_binding_energies_are_positive_and_in_the_nitrogen_1s_region(candidates):
+    """A flipped subtraction would give about -398 eV for every environment."""
+    sites, _ = candidates
+    for candidate in sites:
+        for env in candidate.extrapolatable_environments().values():
+            assert 390.0 < _extrapolate_vbm(env) < 410.0
+
+
+def test_the_graphitic_environment_is_labelled_and_sits_above_the_pyridinic_ones(candidates):
+    """PDF Table 4: the +1N graphitic N 1s is near 401.6 eV, the pyridinic near 399."""
+    sites, _ = candidates
+    candidate = next(c for c in sites if c.site_id == "PdN4C10+1N")
+    assert candidate.environments["5_n_1s"].env_type == "graphitic"
+    assert candidate.environments["1_n_1s"].env_type == "pyridinic"
+    assert candidate.environments["3_n_1s"].env_type == "pyridinic"
+    graphitic = _extrapolate_vbm(candidate.environments["5_n_1s"])
+    for label in ("1_n_1s", "3_n_1s"):
+        assert graphitic > _extrapolate_vbm(candidate.environments[label]) + 2.0
+
+
+def test_the_identified_sites_use_four_cluster_sizes(candidates):
+    """PDF Figs. S10a-d extrapolate from four cluster sizes."""
+    sites, _ = candidates
+    for site_id in ("PdN4C10", "PdN4C10+1N"):
+        candidate = next(c for c in sites if c.site_id == site_id)
+        for env in candidate.environments.values():
+            assert len(env.complete_sizes) == 4
+
+
+def test_pdn4cz_cluster_series_starts_at_two(candidates):
+    """PdN4CZ has no cluster 1; the build must not invent one or drop the site."""
+    sites, _ = candidates
+    env = next(c for c in sites if c.site_id == "PdN4CZ").environments["n_1s"]
+    assert env.complete_sizes == [2, 3, 4, 5]
+
+
+def test_cluster_sizes_increase_with_the_cluster_index(candidates):
+    sites, _ = candidates
+    for candidate in sites:
+        for env in candidate.environments.values():
+            sizes = [env.natoms(i) for i in env.complete_sizes]
+            assert sizes == sorted(sizes)
+            assert len(set(sizes)) == len(sizes)
+
+
+def test_pdn4c8_is_short_of_complete_triplets_and_says_so(candidates):
+    """Two of its ADF runs did not produce an energy.
+
+    The site is kept -- it is screened out on formation energy anyway -- but its
+    extrapolation must be skipped rather than fitted through two points.
+    """
+    sites, _ = candidates
+    candidate = next(c for c in sites if c.site_id == "PdN4C8")
+    assert candidate.environments["n_1s"].complete_sizes == [3, 4]
+    assert candidate.extrapolatable_environments() == {}
+    assert any("below the minimum" in w for w in candidate.warnings)
+
+
+def test_rows_from_outputs_with_error_lines_are_flagged(candidates):
+    """Section 5.1 keeps such rows; the consumer must be told they are suspect."""
+    sites, _ = candidates
+    flagged = [c for c in sites if any("ERROR line" in w for w in c.warnings)]
+    assert {c.site_id for c in flagged} == {
+        "PdN4C10+1N",
+        "PdN4C8",
+        "PdN4CA+1N",
+        "PdN4CZ+1N",
+    }
+
+
+def test_every_run_terminated_normally(dbs):
+    xps, _, _ = dbs
+    assert all(
+        row["terminated_normally"] for row in query.read_rows(xps, with_data=False)
+    )
+
+
+def test_calculation_settings_are_recorded(dbs):
+    """Provenance: the report states what produced each binding energy."""
+    xps, _, _ = dbs
+    rows = query.read_rows(xps, with_data=False)
+    assert {str(r["functional"]) for r in rows} == {"B3LYP"}
+    assert {str(r["program"]) for r in rows} == {"ADF"}
+    assert all(str(r["program_version"]).startswith("AMS ") for r in rows)
+    assert all("ZORA" in str(r["basis"]) for r in rows)
+
+
+def test_the_core_excited_atom_carries_the_larger_basis(dbs):
+    """The delta-SCF core hole needs a larger basis on the excited atom alone.
+
+    Which one varies across the paper's sites -- some use ``ZORA/QZ4P``, others
+    ``ET/ET-QZ3P`` -- so the assertion is that the excited type (``N.1``) is
+    given a quadruple-zeta set that differs from the cluster's common basis, not
+    that any one set was used everywhere.
+    """
+    xps, _, _ = dbs
+    for row in query.read_rows(xps, with_data=False):
+        basis = str(row["basis"])
+        common, _, extras = basis.partition("; ")
+        excited = [part for part in extras.split("; ") if part.startswith("N.1=")]
+        assert excited, basis
+        assert "QZ" in excited[0], basis
+        assert excited[0].split("=", 1)[1] != common, basis
+
+
+def test_the_ionised_states_sit_one_electron_above_the_reference(dbs):
+    """Within an environment, ``hole`` and ``valence_hole`` share a charge that
+    is one higher than the ``sp`` reference.
+
+    The absolute value is not the same across the paper's sites: some
+    environments were set up as (hole, valence_hole, sp) = (+1, +1, 0) and
+    others as (0, 0, -1).  E_B^VBM is the hole/valence-hole difference, so a
+    common offset cancels; what must hold is the relative structure, because a
+    site whose ``sp`` were not one electron richer would not be the neutral
+    reference at all.
+
+    Charge is stored as ``system_charge_e``, not ``charge``: ``ase.db`` owns the
+    latter name and reads back the structure's own total charge instead.
+    """
+    xps, _, _ = dbs
+    grouped: dict[tuple, dict[str, float]] = {}
+    for row in query.read_rows(xps, with_data=False):
+        key = (row.site_id, str(row["env_label"]), int(row["cluster_index"]))
+        grouped.setdefault(key, {})[str(row["run_type"])] = float(
+            row["system_charge_e"]
+        )
+    assert grouped
+    for key, charges in grouped.items():
+        if "sp" not in charges:
+            continue
+        for ionised in ("hole", "valence_hole"):
+            if ionised in charges:
+                assert charges[ionised] == pytest.approx(charges["sp"] + 1.0), key
+
+
+def test_sp_rows_carry_both_homo_values(dbs):
+    xps, _, _ = dbs
+    for row in query.read_rows(xps, with_data=False):
+        if str(row["run_type"]) == "sp":
+            assert "homo_alpha_ev" in row.kvp and "homo_beta_ev" in row.kvp
+        else:
+            assert "homo_alpha_ev" not in row.kvp
+
+
+# --------------------------------------------------------------------------
+# xanes_periodic
+# --------------------------------------------------------------------------
+
+
+def test_every_site_has_one_pd_k_edge_spectrum(dbs):
+    _, xanes, _ = dbs
+    spectra = query.select_xanes(xanes, metal="Pd", absorber_element="Pd", edge="K")
+    assert sorted(spectra) == NINE_SITES
+
+
+def test_every_spectrum_covers_the_requested_energy_range(dbs):
+    """All nine were run over ``-10. 0.1 100`` relative to the edge.
+
+    The stored abscissae are *not* byte-identical: FDMNES returns its own
+    convolution grid, and Pd4N3C10 -- which has four inequivalent absorbers --
+    comes back with 1102 points ending at 99.907 eV rather than 1101 ending at
+    100.0.  That is harmless, because Phase 3 interpolates each calculated
+    spectrum onto the experimental grid rather than comparing them to each
+    other point by point; but it means a test may only assert coverage and
+    monotonicity, never a shared grid.
+    """
+    _, xanes, _ = dbs
+    for site_id, row in query.select_xanes(xanes).items():
+        assert str(row["energy_range"]) == "-10. 0.1 100"
+        energies = np.asarray(row.data["energy_ev"], dtype=float)
+        mu = np.asarray(row.data["mu"], dtype=float)
+        assert energies[0] == pytest.approx(-10.0), site_id
+        assert energies[-1] > 99.0, site_id
+        assert np.all(np.diff(energies) > 0), site_id
+        assert len(energies) == len(mu), site_id
+
+
+def test_spectra_are_stored_raw(dbs):
+    """No normalisation and no energy shift at build time (section 5.2)."""
+    _, xanes, _ = dbs
+    for row in query.select_xanes(xanes).values():
+        mu = np.asarray(row.data["mu"], dtype=float)
+        assert mu.min() > 0.0
+        assert not np.isclose(mu.max(), 1.0)
+
+
+def test_xanes_method_and_settings_are_recorded(dbs):
+    _, xanes, _ = dbs
+    for row in query.select_xanes(xanes).values():
+        assert str(row["method"]) == "finite-difference"
+        assert bool(row["quadrupole"]) is True
+        assert bool(row["convolved"]) is True
+        assert float(row["radius_ang"]) == pytest.approx(6.0)
+        assert int(row["z_absorber"]) == 46  # Pd
+
+
+def test_the_periodic_structures_contain_palladium(dbs):
+    """The XANES rows hold the periodic geometry, not the cluster."""
+    _, xanes, _ = dbs
+    for row in query.read_rows(xanes, with_atoms=True, with_data=False):
+        symbols = row.atoms.get_chemical_symbols()
+        assert "Pd" in symbols
+        assert row.atoms.pbc.all()
+
+
+def test_the_multi_absorber_site_still_has_one_convolved_spectrum(dbs):
+    """Pd4N3C10 has four inequivalent absorbers and no single ``run.txt``.
+
+    FDMNES writes ``run_63.txt`` ... ``run_66.txt`` for them and one summed
+    ``run_conv.txt``; the build must take the latter and not fail on the
+    missing ``run.txt``.
+    """
+    _, xanes, _ = dbs
+    row = query.select_xanes(xanes)["Pd4N3C10"]
+    assert len(row.data["mu"]) == len(row.data["energy_ev"])
+    assert schema.XANES_DATA_RAW_KEY not in row.data
+
+
+# --------------------------------------------------------------------------
+# performance
+# --------------------------------------------------------------------------
+
+
+def test_every_site_has_a_vacuum_clean_energy(dbs):
+    """Phase 2 computes the vacuum formation energies of PDF Table 3 from these."""
+    _, _, perf = dbs
+    by_site = query.select_performance_by_solvation(perf)
+    for site_id in NINE_SITES:
+        assert "clean" in by_site[site_id]["vacuum"]
+
+
+def test_three_sites_have_no_solvated_calculation(dbs):
+    """A real gap in the data, not a build failure; Phase 6 must report it."""
+    _, _, perf = dbs
+    by_site = query.select_performance_by_solvation(perf)
+    without = sorted(s for s in NINE_SITES if "implicit" not in by_site[s])
+    assert without == ["Pd4N3C10", "PdN4C12", "PdN4C8"]
+
+
+def test_a_site_without_implicit_rows_falls_back_to_vacuum_and_warns(candidates):
+    sites, _ = candidates
+    candidate = next(c for c in sites if c.site_id == "PdN4C8")
+    assert candidate.solvation == "vacuum"
+    assert any("falling back to" in w for w in candidate.warnings)
+
+
+def test_a_site_with_implicit_rows_uses_them(candidates):
+    sites, _ = candidates
+    candidate = next(c for c in sites if c.site_id == "PdN4C10")
+    assert candidate.solvation == "implicit"
+    assert not any("falling back to" in w for w in candidate.warnings)
+
+
+def test_requesting_a_solvation_never_falls_back(dbs):
+    """Asked for implicit, a site that has none gets no rows, not vacuum ones."""
+    sites, _ = link.resolve_candidates(*dbs, metal="Pd", solvation="implicit")
+    candidate = next(c for c in sites if c.site_id == "PdN4C8")
+    assert candidate.performance == {}
+    assert candidate.solvation is None
+    assert any("was not asked for" in w for w in candidate.warnings)
+
+
+def test_solvated_rows_record_the_vaspsol_screening_parameter(dbs):
+    _, _, perf = dbs
+    rows = [
+        r
+        for r in query.read_rows(perf, with_data=False)
+        if str(r["solvation"]) == "implicit"
+    ]
+    assert rows
+    assert all(float(r["eb_k"]) == pytest.approx(80.0) for r in rows)
+
+
+def test_vacuum_rows_have_no_screening_parameter(dbs):
+    _, _, perf = dbs
+    for row in query.read_rows(perf, with_data=False):
+        if str(row["solvation"]) == "vacuum" and row.site_id != schema.REFERENCE_SITE_ID:
+            assert "eb_k" not in row.kvp
+
+
+def test_vasp_settings_are_recorded(dbs):
+    """Every site row records the cut-off, taken from the OUTCAR where the
+    INCAR is absent (PdN4C8's backup holds only ``OUTCAR.opt``)."""
+    _, _, perf = dbs
+    for row in query.read_rows(perf, with_data=False):
+        if row.site_id == schema.REFERENCE_SITE_ID:
+            continue
+        assert str(row["functional"]) == "BEEF-vdW"
+        assert str(row["program"]) == "VASP"
+        assert str(row["program_version"]).startswith("vasp.")
+        assert float(row["encut_ev"]) == pytest.approx(600.0)
+
+
+def test_the_k_point_mesh_is_recorded_where_the_kpoints_file_survives(dbs):
+    """PdN4C8's backup has no KPOINTS file, so its mesh is simply not stored.
+
+    An optional column is the right answer here: inventing a mesh, or failing
+    the build over a missing provenance file, would both be worse than the row
+    saying nothing.
+    """
+    _, _, perf = dbs
+    with_mesh = {
+        r.site_id
+        for r in query.read_rows(perf, with_data=False)
+        if "kpoints" in r.kvp
+    }
+    without = set(NINE_SITES) - with_mesh
+    assert without == {"PdN4C8"}
+    for row in query.read_rows(perf, with_data=False):
+        if "kpoints" in row.kvp:
+            assert str(row["kpoints"]).split() == ["3", "3", "1"]
+
+
+def test_the_reference_rows_carry_the_chemical_potentials(dbs):
+    """Rule 9.1: no reference energy may live in package code."""
+    _, _, perf = dbs
+    references = {
+        str(r["adsorbate"]): r
+        for r in query.read_rows(perf)
+        if r.site_id == schema.REFERENCE_SITE_ID
+    }
+    assert sorted(references) == ["H2", "N2", "NH3", "Pd_ref"]
+    assert float(references["Pd_ref"]["energy_ev"]) == pytest.approx(-1.96)
+    assert float(references["H2"]["energy_ev"]) == pytest.approx(-7.178)
+    assert float(references["N2"]["energy_ev"]) == pytest.approx(-13.935)
+    assert float(references["NH3"]["energy_ev"]) == pytest.approx(-18.461)
+
+
+def test_gas_references_carry_what_ideal_gas_thermochemistry_needs(dbs):
+    """Section 4.3: geometry, symmetry number and spin, so G(T) is evaluable."""
+    _, _, perf = dbs
+    for row in query.read_rows(perf, with_atoms=True):
+        if row.site_id != schema.REFERENCE_SITE_ID or str(row["adsorbate"]) == "Pd_ref":
+            continue
+        assert str(row["geometry"]) in ("linear", "nonlinear")
+        assert int(row["symmetry_number"]) >= 1
+        assert "spin" in row.kvp
+        assert float(row["corr_temperature_k"]) == pytest.approx(298.15)
+        assert len(row.atoms) >= 2
+
+
+@pytest.mark.parametrize(
+    "species,geometry,symmetry", [("H2", "linear", 2), ("N2", "linear", 2), ("NH3", "nonlinear", 3)]
+)
+def test_gas_reference_symmetry_numbers(dbs, species, geometry, symmetry):
+    _, _, perf = dbs
+    row = next(
+        r
+        for r in query.read_rows(perf)
+        if r.site_id == schema.REFERENCE_SITE_ID and str(r["adsorbate"]) == species
+    )
+    assert str(row["geometry"]) == geometry
+    assert int(row["symmetry_number"]) == symmetry
+
+
+def test_the_graphene_reference_is_still_missing(dbs):
+    """Phase 2 cannot reproduce PDF Table 3 until this row exists.
+
+    Every formation energy is measured against the graphene sheet and the
+    per-carbon chemical potential derived from it.  The baseline read that
+    OUTCAR from a project directory that is not reachable from this machine;
+    it is an open question for Ronan, recorded in ``docs/open_questions.md``.
+
+    This test documents the gap and will fail -- deliberately, as a reminder to
+    delete it -- once the row is added.
+    """
+    _, _, perf = dbs
+    references = {
+        str(r["adsorbate"])
+        for r in query.read_rows(perf, with_data=False)
+        if r.site_id == schema.REFERENCE_SITE_ID
+    }
+    assert "graphene" not in references
+
+
+def test_no_site_has_orr_adsorbate_rows_yet(dbs):
+    """Open question 2; Phase 6 waits on the OOH*/O*/OH* OUTCARs."""
+    _, _, perf = dbs
+    adsorbates = {
+        str(r["adsorbate"])
+        for r in query.read_rows(perf, with_data=False)
+        if r.site_id != schema.REFERENCE_SITE_ID
+    }
+    assert adsorbates == {"clean"}
+
+
+def test_no_candidate_is_performance_ready_and_all_say_why(candidates):
+    sites, _ = candidates
+    assert not any(c.performance_ready("orr") for c in sites)
+    assert all(any("no performance data" in w for w in c.warnings) for c in sites)
+
+
+def test_identification_is_unaffected_by_the_missing_orr_data(candidates):
+    """The point of rule 4.4.2: a site with no ORR rows is still identified."""
+    sites, _ = candidates
+    identified = [c for c in sites if c.extrapolatable_environments()]
+    assert len(identified) == len(NINE_SITES) - 1  # all but PdN4C8
+    for candidate in identified:
+        assert candidate.has_xanes

@@ -1,0 +1,77 @@
+# Excerpt of a real ADF job file; the 57-atom block is replaced by a 4-atom
+# stand-in so the fixture stays short. Everything else is verbatim.
+#!/bin/bash
+module load AMS
+
+$AMSBIN/ams << eor
+
+SYSTEM #1
+
+Atoms
+Pd 11.69909683 -10.80330306 5.00458178
+N.1 10.36470650 -9.37297659 5.00449691
+N 10.36476469 -12.23353201 5.00446841
+C 9.01296390 -9.50726201 5.00457964
+End
+
+charge 1.0
+
+
+END #1
+
+TASK SINGLEPOINT #2
+
+ENGINE ADF #3
+
+Relativity
+  Formalism ZORA
+  Level scalar
+  SpinOrbitMagnetization CollinearZ
+End
+
+Basis
+ PerAtomType Symbol=Pd File=$AMSRESOURCES/ADF/ZORA/TZP/Pd
+ PerAtomType Symbol=H File=$AMSRESOURCES/ADF/ZORA/TZP/H
+ PerAtomType Symbol=N File=$AMSRESOURCES/ADF/ZORA/TZP/N.1s
+ PerAtomType Symbol=C File=$AMSRESOURCES/ADF/ZORA/TZP/C.1s
+PerAtomType Symbol=N.1 File=$AMSRESOURCES/ADF/ZORA/QZ4P/N
+End
+
+Eprint
+  Eigval 1000 1000
+  Orbpoper -1000 1000
+End
+
+Unrestricted yes
+SpinPolarization 1
+IrrepOccupations
+A 114 // 9 0 104
+End
+
+# If running into convergence issues, uncomment the below lines and try again from start
+SCF
+   Iterations 500
+   # AccelerationMethod ADIIS
+   # DIIS
+   #   N 25
+   #   Cyc 30
+   # End
+   # Mixing 0.015
+converge 1e-8
+End
+
+Symmetry NOSYM
+
+Title c1 CH3COOH_gs_B3LYP  z=0  zora
+
+xc
+  HYBRID B3LYP
+End
+
+ENDENGINE #3
+eor
+
+cat ams.results/ams.log
+echo -n "Hole " >> ../../xps_atoms
+echo -n "$(grep -F ".1 " hole_input.job | head -n 1 | awk '{print $1}')" >> ../../xps_atoms
+echo " $(tail -n 4 hole_output.out | head -n 1 | awk '{print $5}')" >> ../../xps_atoms

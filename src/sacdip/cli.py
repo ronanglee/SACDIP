@@ -6,9 +6,9 @@ Three sub-commands::
     sacdip validate input.yaml     # check an input file and its databases
     sacdip db       <action> ...   # inspect the ASE databases
 
-Phase 0 ships the argument parser only; the sub-commands are wired to the
-pipeline in later phases and currently exit with code 2 and an explanatory
-message.  ``sacdip --help`` and ``sacdip --version`` are fully functional.
+``sacdip db`` is live as of Phase 1; ``run`` and ``validate`` are wired to the
+pipeline in Phase 5 and until then exit with code 2 and an explanatory message.
+``sacdip --help`` and ``sacdip --version`` are fully functional.
 """
 
 from __future__ import annotations
@@ -18,6 +18,10 @@ import sys
 from typing import Sequence
 
 from . import __version__
+
+#: The three database roles, repeated here so that building the parser does not
+#: import the ASE-dependent db package (``sacdip --help`` must stay fast).
+_DB_ROLE_NAMES = ("performance", "xanes_periodic", "xps_clusters")
 
 #: The work plan is not shipped in the wheel, so point users at the project page.
 _NOT_YET = (
@@ -41,8 +45,82 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 
 def _cmd_db(args: argparse.Namespace) -> int:
+    """Dispatch ``sacdip db check|info|sites`` (work plan Phase 1)."""
+    from .db import query, schema
+
+    try:
+        if args.db_action == "check":
+            return _db_check(args.databases)
+        if args.db_action == "info":
+            role = args.role or _guess_role(args.database)
+            print(query.summarise(args.database, role))
+            return 0
+        if args.db_action == "sites":
+            for site in query.site_ids(args.database, metal=args.metal):
+                print(site)
+            return 0
+    except (query.DatabaseError, schema.SchemaError) as exc:
+        print(f"sacdip: {exc}", file=sys.stderr)
+        return 2
     raise _Unimplemented(
         _NOT_YET.format(cmd=f"sacdip db {args.db_action}", version=__version__, phase=1)
+    )
+
+
+def _db_check(paths: Sequence[str]) -> int:
+    """Print the cross-database integrity table; return 1 on a hard violation."""
+    from .db import link, query, schema
+
+    roles: dict[str, str] = {}
+    for path in paths:
+        role = _guess_role(path)
+        if role in roles:
+            print(
+                f"sacdip: two databases classified as {role}: {roles[role]} and {path}",
+                file=sys.stderr,
+            )
+            return 2
+        roles[role] = path
+    missing = sorted(set(schema.DB_ROLES) - set(roles))
+    if missing:
+        print(
+            "sacdip: db check needs all three databases; missing "
+            + ", ".join(missing),
+            file=sys.stderr,
+        )
+        return 2
+    report = link.check_databases(
+        roles["xps_clusters"], roles["xanes_periodic"], roles["performance"]
+    )
+    print(schema.format_report(report))
+    return 0 if report.ok else 1
+
+
+def _guess_role(path: str) -> str:
+    """Return a database's role from its file name, falling back to its rows."""
+    from pathlib import Path
+
+    from .db import query, schema
+
+    name = Path(path).name
+    for role, filename in schema.DB_ROLES.items():
+        if name == filename:
+            return role
+    rows = query.read_rows(path, with_data=False)
+    if not rows:
+        raise query.DatabaseError(
+            f"{path} is empty and is not named after one of the three roles "
+            f"({', '.join(schema.DB_ROLES.values())}); pass --role"
+        )
+    keys = set(rows[0].kvp)
+    if "run_type" in keys:
+        return "xps_clusters"
+    if "absorber_element" in keys:
+        return "xanes_periodic"
+    if "adsorbate" in keys:
+        return "performance"
+    raise query.DatabaseError(
+        f"cannot classify {path}: its rows match none of the three schemas"
     )
 
 
@@ -99,6 +177,12 @@ def build_parser() -> argparse.ArgumentParser:
         "info", help="summarise the contents of one ASE database"
     )
     p_db_info.add_argument("database", help="path to an ASE .db file")
+    p_db_info.add_argument(
+        "--role",
+        default=None,
+        choices=sorted(_DB_ROLE_NAMES),
+        help="database role; inferred from the file name or its rows if omitted",
+    )
     p_db_info.set_defaults(func=_cmd_db)
 
     p_db_sites = db_sub.add_parser(

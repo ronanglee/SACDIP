@@ -1,0 +1,14 @@
+Filout
+run
+Range
+-10. 0.1 100
+Radius
+6
+
+quadrupole
+Z_absorber
+46
+Cif_file
+./input.cif
+Convolution
+End
