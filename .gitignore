@@ -9,4 +9,3 @@ dist/
 .coverage
 results/
 *.db-journal
-docs/paper/*.pdf

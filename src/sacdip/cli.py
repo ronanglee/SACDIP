@@ -19,9 +19,10 @@ from typing import Sequence
 
 from . import __version__
 
+#: The work plan is not shipped in the wheel, so point users at the project page.
 _NOT_YET = (
-    "'{cmd}' is not implemented in sacdip {version}. "
-    "See claude/SACDIP_inverted_exploration_workplan.md, phase {phase}."
+    "'{cmd}' is not implemented in sacdip {version} (build phase {phase} of the "
+    "work plan). See https://github.com/rgleeson/sacdip for the release status."
 )
 
 

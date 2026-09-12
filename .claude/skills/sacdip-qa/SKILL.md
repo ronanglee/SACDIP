@@ -18,7 +18,7 @@ Arguments: `$ARGUMENTS` = the phase tag (`P0` … `P7`) and optionally a path to
 
 ## Universal checks (every phase)
 
-- **No hidden inputs.** `grep -rn "/home/\|Z:\\\\\|C:\\\\\|\.\./\.\./" src/` returns nothing. No structure names (`PdN4C`, `Pd4N3C10`, …), energies (`398.2`, `-1.96`, `7.8`, `0.58`) or reference peaks appear as literals inside `src/sacdip/` except in `constants.py` for physical constants.
+- **No hidden inputs.** `grep -rEn '/home/|(^|[^A-Za-z])[A-Za-z]:[\\/]|\.\./\.\./' src/ scripts/ examples/` returns nothing. (The bracket class catches both the `C:\Users\...` and the `Z:/asm_orr_rxn/...` spellings; the earlier `Z:\\\\|C:\\\\` form of this check matched neither.) No structure names (`PdN4C`, `Pd4N3C10`, ...), energies (`398.2`, `-1.96`, `7.8`, `0.58`, `1.37`, `0.002565`) or reference peaks appear as literals anywhere inside `src/sacdip/` - `constants.py` included, since none of them is a constant of nature. `constants.py` holds physical constants and the CHE reference potentials only.
 - **Compute/plot separation.** No `matplotlib` import in any module outside `plotting.py` and `io/report.py`. No `plt.rcParams` with `text.usetex`.
 - **Determinism.** Running the pipeline twice yields byte-identical `result.json` (ignoring timestamps). No unseeded `np.random`.
 - **Tests exist for the phase and they assert numbers**, not just "runs without error". Every tolerance in workplan Section 6.2 that is reachable in this phase is asserted.

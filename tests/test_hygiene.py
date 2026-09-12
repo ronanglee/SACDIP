@@ -3,21 +3,46 @@
 These are automated so that the universal QA checks cannot silently regress in a
 later phase.  Every rule here mirrors a bullet in
 ``.claude/skills/sacdip-qa/SKILL.md``.
+
+The rules are deliberately stricter than the text of the skill where the skill's
+own shell one-liners are leaky: absolute paths are matched with forward *and*
+backslashes, and the forbidden-literal scan covers ``constants.py`` as well, so
+that a sample-specific number cannot be smuggled in by calling it a constant.
+Each guard is itself guarded by a test that feeds it known-bad strings.
 """
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
 import pytest
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "sacdip"
 REPO = Path(__file__).resolve().parents[1]
+SRC = REPO / "src" / "sacdip"
+
+#: Directories whose sources must be free of absolute paths.  ``scripts`` and
+#: ``examples`` are included because that is where HPC paths creep in (work plan
+#: sections 4.3 and 5.3, and open question 3).
+PATH_SCAN_DIRS = ("src", "scripts", "examples")
 
 
-def _source_files(exclude: set[str] = frozenset()) -> list[Path]:
+def _source_files(exclude: frozenset[str] = frozenset()) -> list[Path]:
+    """Python sources of the package itself, excluding the given basenames."""
     return sorted(p for p in SRC.rglob("*.py") if p.name not in exclude)
+
+
+def _path_scan_files() -> list[Path]:
+    """Every source-like file that must not contain an absolute path."""
+    out: list[Path] = []
+    for directory in PATH_SCAN_DIRS:
+        root = REPO / directory
+        if not root.exists():
+            continue
+        for pattern in ("*.py", "*.yaml", "*.yml", "*.toml", "*.cfg"):
+            out.extend(root.rglob(pattern))
+    return sorted(out)
 
 
 def _read(path: Path) -> str:
@@ -28,119 +53,224 @@ def test_there_are_source_files():
     assert _source_files(), "no python sources found under src/sacdip"
 
 
-@pytest.mark.parametrize(
-    "pattern",
-    [
-        r"/home/",
-        r"[A-Za-z]:\\\\",       # a Windows drive letter followed by a backslash
-        r"\.\./\.\./",
-        r"/dtu/",
-        r"\\wsl",
-    ],
-)
-def test_no_absolute_or_escaping_paths_in_src(pattern):
-    """Work plan section 2: no absolute paths.  Everything comes from input or db."""
+#: Absolute-path patterns.  The Windows branch requires a single drive letter
+#: not preceded by another letter (so that ``https://`` does not match) followed
+#: by either slash, which catches both the ``C:\Users\...`` and the
+#: ``Z:/asm_orr_rxn/...`` forms that appear in the baseline.
+ABSOLUTE_PATH_PATTERNS = [
+    r"/home/",
+    r"/dtu/",
+    r"(?<![A-Za-z])[A-Za-z]:[\\/]",
+    r"\.\./\.\./",
+    r"\\\\wsl",
+]
+
+
+@pytest.mark.parametrize("pattern", ABSOLUTE_PATH_PATTERNS)
+def test_no_absolute_or_escaping_paths(pattern):
+    """Work plan section 2: no absolute paths; everything comes from input or db."""
     rx = re.compile(pattern)
     offenders = [
-        f"{p.relative_to(REPO)}:{i}"
-        for p in _source_files()
+        f"{p.relative_to(REPO)}:{i}: {line.strip()}"
+        for p in _path_scan_files()
         for i, line in enumerate(_read(p).splitlines(), 1)
         if rx.search(line)
     ]
     assert not offenders, offenders
 
 
+def test_the_absolute_path_patterns_actually_catch_real_paths():
+    """Guard the guard: the patterns must fire on known-bad strings."""
+    compiled = [re.compile(p) for p in ABSOLUTE_PATH_PATTERNS]
+    bad = [
+        "BASELINE = r'C:" + chr(92) + "Users" + chr(92) + "rogle'",
+        "DATA = 'Z:/asm_orr_rxn/local_structure'",
+        "OUT = '/home/energy/rogle/results'",
+        "REF = '../../baseline'",
+    ]
+    for line in bad:
+        assert any(rx.search(line) for rx in compiled), line
+    good = [
+        "see https://doi.org/10.1002/cssc.71026",
+        "path = Path('examples/pdnc/input.yaml')",
+        "url = 'http://localhost:8000/x'",
+    ]
+    for line in good:
+        assert not any(rx.search(line) for rx in compiled), line
+
+
 def test_matplotlib_only_in_plotting_and_report():
-    """Work plan section 9.3: compute and plot are separate."""
-    allowed = {"plotting.py", "report.py"}
+    """Work plan section 9.3: compute and plot are separate.
+
+    Matched on the path relative to the package root, not on the basename, so
+    that a stray ``xps/report.py`` cannot import pyplot.
+    """
+    allowed = {Path("plotting.py"), Path("io/report.py")}
     offenders = [
         str(p.relative_to(REPO))
         for p in _source_files()
-        if p.name not in allowed and re.search(r"^\s*(import|from)\s+matplotlib", _read(p), re.M)
+        if p.relative_to(SRC) not in allowed
+        and re.search(r"^\s*(import|from)\s+(matplotlib|pylab|seaborn)", _read(p), re.M)
     ]
     assert not offenders, offenders
 
 
 def test_no_latex_text_rendering():
     offenders = [
-        str(p.relative_to(REPO))
-        for p in _source_files()
-        if "text.usetex" in _read(p)
+        str(p.relative_to(REPO)) for p in _source_files() if "text.usetex" in _read(p)
     ]
     assert not offenders, offenders
 
 
-def test_no_sample_specific_literals_outside_constants():
+#: Sample-specific values that must never appear in package code.  Keys are
+#: regexes, values say what the number is.  Scanned over every source file,
+#: ``constants.py`` included: none of these is a constant of nature.
+FORBIDDEN_LITERALS = {
+    r"\bPdN4C": "structure name",
+    r"\bPd4N3C": "structure name",
+    r"\bCoPc\b": "structure name",
+    r"(?<![\d.])398\.2(?![\d])": "experimental pyridinic reference peak (eV)",
+    r"(?<![\d.])397\.9(?![\d])": "metal-free pyridinic reference peak (eV)",
+    r"(?<![\d.])400\.8(?![\d])": "experimental graphitic reference peak (eV)",
+    r"(?<![\d.])-1\.96(?![\d])": "mu_Pd (eV)",
+    r"(?<![\d.])0\.58(?![\d])": "fitted sigma of the Pd case (eV)",
+    r"(?<![\d.])1\.37(?![\d])": "experimental FWHM of the Pd case (eV)",
+    r"(?<![\d.])7\.8(?![\d])": "XANES calibration shift of the Pd case (eV)",
+    r"(?<![\d.])2\.6(?![\d])": "NH3 richness n of the Pd case",
+    r"(?<![\d.])5\.67(?![\d])": "mu_N of the Pd case (eV)",
+    r"0\.002565": "draft-era R-factor cut-off (work plan section 3: do not port)",
+}
+
+
+def test_no_sample_specific_literals_anywhere_in_src():
     """Work plan section 9.1: no hard-coded structure names, energies or peaks.
 
-    The numbers below are Pd-N-C sample values (binding energies, chemical
-    potentials, the XANES calibration shift, the fitted sigma).  They belong in
-    the input file or the database, never in package code.
+    ``constants.py`` is not exempt.  It is the home of physical constants and of
+    the CHE reference potentials only; a Pd-N-C number there is the same defect
+    as anywhere else.
     """
-    forbidden = {
-        r"\bPdN4C": "structure name",
-        r"\bPd4N3C": "structure name",
-        r"\bCoPc\b": "structure name",
-        r"(?<![\d.])398\.2(?![\d])": "experimental pyridinic reference peak",
-        r"(?<![\d.])397\.9(?![\d])": "metal-free pyridinic reference peak",
-        r"(?<![\d.])400\.8(?![\d])": "experimental graphitic reference peak",
-        r"(?<![\d.])-1\.96(?![\d])": "mu_Pd",
-        r"(?<![\d.])0\.58(?![\d])": "fitted sigma of the Pd case",
-        r"(?<![\d.])2\.6(?![\d])": "NH3 richness n of the Pd case",
-        r"(?<![\d.])5\.67(?![\d])": "mu_N of the Pd case",
-    }
     offenders = []
-    for path in _source_files(exclude={"constants.py"}):
-        text = _read(path)
-        for pattern, what in forbidden.items():
-            for i, line in enumerate(text.splitlines(), 1):
+    for path in _source_files():
+        for i, line in enumerate(_read(path).splitlines(), 1):
+            for pattern, what in FORBIDDEN_LITERALS.items():
                 if re.search(pattern, line):
-                    offenders.append(f"{path.relative_to(REPO)}:{i} ({what}): {line.strip()}")
+                    offenders.append(
+                        f"{path.relative_to(REPO)}:{i} ({what}): {line.strip()}"
+                    )
     assert not offenders, offenders
+
+
+def test_the_forbidden_literal_patterns_actually_fire():
+    """Guard the guard, including inside ``constants.py``."""
+    compiled = {re.compile(p) for p in FORBIDDEN_LITERALS}
+    bad = [
+        "PYRIDINIC_REF_EV = 398.2",
+        "MU_PD_EV = -1.96",
+        "SIGMA_EV = 0.58",
+        'SITE = "PdN4C10"',
+        'SITE = "Pd4N3C10"',
+        "ENERGY_SHIFT_EV = 7.8",
+        "R_CUTOFF = 0.002565",
+        "FWHM_EV = 1.37",
+        "N_RICHNESS = 2.6",
+    ]
+    for line in bad:
+        assert any(rx.search(line) for rx in compiled), line
+    for line in [
+        "U0_ORR_4E_V = 1.23",
+        "DG_ORR_4E_TOTAL_EV = 4.92",
+        "KB_EV_PER_K = 8.617333262145e-5",
+        "DG_OOH_2E_LEG_EV = 3.52",
+    ]:
+        assert not any(rx.search(line) for rx in compiled), line
 
 
 def test_298_appears_only_in_constants():
     """QA skill 'two temperatures' trap: nothing may default to 298.15 K."""
     offenders = [
         f"{p.relative_to(REPO)}:{i}: {line.strip()}"
-        for p in _source_files(exclude={"constants.py"})
+        for p in _source_files(exclude=frozenset({"constants.py"}))
         for i, line in enumerate(_read(p).splitlines(), 1)
         if "298" in line
     ]
     assert not offenders, offenders
 
 
+#: Assembled from fragments so that the QA skill's own audit grep over ``src/``
+#: and ``tests/`` returns genuinely nothing rather than hitting this file.
+_DRAFT_NAMES = re.compile(
+    "|".join(
+        [
+            "main" + r"\.tex",
+            "si" + "_render",
+            "SI" + r"\.pdf",
+            "PdNC-" + "Workflow-paper",
+        ]
+    )
+)
+
+
 def test_no_reference_to_the_pre_revision_drafts():
     """Work plan section 9.6: the published PDF is the only paper document."""
-    forbidden = re.compile(r"main\.tex|si_render|SI\.pdf|PdNC-Workflow-paper")
     searched = list(SRC.rglob("*.py"))
     searched += [REPO / "README.md"]
-    searched += [
-        q for q in sorted((REPO / "tests").rglob("*.py")) if q != Path(__file__).resolve()
-    ]  # this file names the drafts in order to forbid them
+    searched += sorted((REPO / "tests").rglob("*.py"))
     searched += sorted((REPO / "docs").rglob("*.md"))
+    searched += sorted((REPO / "scripts").rglob("*.py"))
     offenders = [
         str(p.relative_to(REPO))
         for p in searched
-        if p.exists() and forbidden.search(_read(p))
+        if p.exists() and _DRAFT_NAMES.search(_read(p))
     ]
     assert not offenders, offenders
+
+
+def test_the_draft_name_pattern_actually_fires():
+    """Guard the guard."""
+    for name in ["main" + ".tex", "si" + "_render.tex", "SI" + ".pdf"]:
+        assert _DRAFT_NAMES.search(f"see the draft {name} for details"), name
+
+
+#: Unseeded-randomness patterns.  Both spellings are unacceptable: the legacy
+#: global ``np.random.*`` API, and ``np.random.default_rng()`` with no seed.
+RANDOMNESS_PATTERNS = [
+    r"np\.random\.default_rng\(\s*\)",
+    r"np\.random\.(?!default_rng\b)",
+    r"^\s*import\s+random\b",
+    r"(?<![\w.])random\.(?:random|randint|choice|shuffle|uniform|gauss)\(",
+]
 
 
 def test_no_unseeded_random():
     """QA skill determinism check."""
     offenders = [
-        f"{p.relative_to(REPO)}:{i}"
+        f"{p.relative_to(REPO)}:{i}: {line.strip()}"
         for p in _source_files()
         for i, line in enumerate(_read(p).splitlines(), 1)
-        if re.search(r"np\.random\.(?!default_rng\()", line)
+        for pat in RANDOMNESS_PATTERNS
+        if re.search(pat, line)
     ]
     assert not offenders, offenders
 
 
-def test_every_public_function_has_a_docstring():
-    import ast
+def test_the_randomness_patterns_actually_fire():
+    """Guard the guard: unseeded spellings caught, seeded ones allowed."""
+    compiled = [re.compile(p) for p in RANDOMNESS_PATTERNS]
+    for line in [
+        "rng = np.random.default_rng()",
+        "x = np.random.rand(10)",
+        "import random",
+        "y = random.choice(items)",
+    ]:
+        assert any(rx.search(line) for rx in compiled), line
+    for line in [
+        "rng = np.random.default_rng(seed)",
+        "rng = np.random.default_rng(20260912)",
+    ]:
+        assert not any(rx.search(line) for rx in compiled), line
 
+
+def test_every_public_function_has_a_docstring():
     offenders = []
     for path in _source_files():
         tree = ast.parse(_read(path))
@@ -149,12 +279,12 @@ def test_every_public_function_has_a_docstring():
                 if node.name.startswith("_"):
                     continue
                 if ast.get_docstring(node) is None:
-                    offenders.append(f"{path.relative_to(REPO)}:{node.lineno} {node.name}")
+                    offenders.append(
+                        f"{path.relative_to(REPO)}:{node.lineno} {node.name}"
+                    )
     assert not offenders, offenders
 
 
 def test_package_modules_declare_their_purpose():
     for path in _source_files():
-        import ast
-
         assert ast.get_docstring(ast.parse(_read(path))) is not None, path

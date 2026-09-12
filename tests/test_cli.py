@@ -55,7 +55,9 @@ def test_stubs_exit_two_with_a_message(argv, capsys):
     assert main(argv) == 2
     err = capsys.readouterr().err
     assert "not implemented" in err
-    assert "workplan" in err.lower() or "work" in err.lower()
+    assert "build phase" in err
+    # The message must not point at a file that is absent from the wheel.
+    assert "workplan" not in err.lower() and ".md" not in err
 
 
 def test_parser_rejects_unknown_subcommand():

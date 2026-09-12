@@ -7,10 +7,11 @@ The single authoritative description of the procedure implemented by `sacdip` is
 > Distributions in Palladium Single-Atom Catalysts*, ChemSusChem 2026, 19:e71026.
 > DOI [10.1002/cssc.71026](https://doi.org/10.1002/cssc.71026) — open access, CC-BY.
 
-A local copy belongs here as `Gleeson_2026_ChemSusChem_e71026.pdf`. It is **not tracked
-by git** (see `.gitignore`) to keep the repository small; download it from the DOI above.
-The original filename from the publisher contains a non-ASCII hyphen (U+2010) that breaks
-some PDF tools, which is why the copy is renamed.
+The local copy is `Gleeson_2026_ChemSusChem_e71026.pdf`, tracked in git so that a fresh
+clone has the authoritative document; the article is CC-BY, so redistribution is
+permitted. The original filename from the publisher contains a non-ASCII hyphen (U+2010)
+that breaks some PDF tools, which is why the copy is renamed. It is excluded from the
+built wheel and sdist.
 
 All equation, table and figure numbers in the source, the tests and the generated report
 refer to this published version. Pre-revision LaTeX drafts of the manuscript differ from
