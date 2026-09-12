@@ -64,35 +64,49 @@ references:
   # plays the role of the Cp integral in G = E + ZPE + Cp - TS.  geometry,
   # symmetry_number and spin let the runtime evaluate IdealGasThermo at any
   # temperature (work plan section 4.3).
+  #
+  # NO ts_ev IS GIVEN, DELIBERATELY.  An entropy term is the one part of G(T)
+  # that cannot be carried as a single cached number here: it is strongly
+  # temperature dependent, and these references are used at the synthesis
+  # temperature (900 C) as well as at the experiment temperature.  Leaving it
+  # out means build_dbs.py writes no dg_corr_ev for these rows, so the runtime
+  # has no cached value to prefer and must evaluate IdealGasThermo -- which is
+  # exactly what geometry, symmetry_number and spin are stored for.
+  #
+  # An earlier revision wrote `ts_ev: 0.0` here.  That is not "unknown", it is
+  # the assertion that these molecules have zero entropy, and it made
+  # dg_corr_ev wrong by 0.40 (H2), 0.59 (N2) and 0.60 eV (NH3) at 298.15 K --
+  # silently, because corr_temperature_k then equals the example input's
+  # experiment temperature and the mismatch warning never fires.
   - adsorbate: H2
     formula: H2
+    metal: none
     energy_ev: -7.178
     zpe_ev: 0.27
     h0_ev: 0.09
     corr_temperature_k: 298.15
-    ts_ev: 0.0
     geometry: linear
     symmetry_number: 2
     spin: 0.0
 
   - adsorbate: N2
     formula: N2
+    metal: none
     energy_ev: -13.935
     zpe_ev: 0.14
     h0_ev: 0.09
     corr_temperature_k: 298.15
-    ts_ev: 0.0
     geometry: linear
     symmetry_number: 2
     spin: 0.0
 
   - adsorbate: NH3
     formula: NH3
+    metal: none
     energy_ev: -18.461
     zpe_ev: 0.89
     h0_ev: 0.11
     corr_temperature_k: 298.15
-    ts_ev: 0.0
     geometry: nonlinear
     symmetry_number: 3
     spin: 0.0

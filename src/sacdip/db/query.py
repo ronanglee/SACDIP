@@ -282,7 +282,11 @@ def select_performance(
         if adsorbate in bucket:
             raise DatabaseError(
                 "performance.db holds two rows for (" + site + ", " + adsorbate
-                + ", " + str(row["solvation"]) + "); pass solvation= to disambiguate"
+                + "): row " + str(bucket[adsorbate].id) + " with solvation "
+                + repr(str(bucket[adsorbate]["solvation"])) + " and row "
+                + str(row.id) + " with solvation " + repr(str(row["solvation"]))
+                + ". Pass solvation= to disambiguate, or use "
+                "select_performance_by_solvation()."
             )
         bucket[adsorbate] = row
     return out

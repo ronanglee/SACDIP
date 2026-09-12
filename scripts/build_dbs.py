@@ -35,6 +35,7 @@ _SRC = Path(__file__).resolve().parent.parent / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+from sacdip import cli  # noqa: E402
 from sacdip.db import link, query, schema  # noqa: E402
 
 
@@ -1227,7 +1228,15 @@ def build_sites(sites_path: Path, root: Path, out_dir: Path) -> int:
     absorber = spec.get("absorber", metal)
     total = 0
 
-    for index, site in enumerate(spec.get("sites") or []):
+    # Truncate both outputs once, up front, and append from then on.  Deciding
+    # per site from the loop index looks equivalent but is not: if the first
+    # site in the YAML has no ``xps:`` block, nothing ever truncates
+    # xps_clusters.db and a stale database is silently appended to.
+    for path in (xps_out, xanes_out):
+        if path.exists():
+            path.unlink()
+
+    for site in spec.get("sites") or []:
         site_id = str(site["site_id"])
         site_root = Path(root) / str(site["path"])
         xps_spec = site.get("xps")
@@ -1241,7 +1250,7 @@ def build_sites(sites_path: Path, root: Path, out_dir: Path) -> int:
                 env_map=xps_spec.get("env_map"),
                 cluster_indices=xps_spec.get("cluster_indices"),
                 env_include=xps_spec.get("env_include"),
-                append=index > 0,
+                append=True,
                 path_root=Path(root),
             )
         if site.get("xanes", True):
@@ -1254,7 +1263,7 @@ def build_sites(sites_path: Path, root: Path, out_dir: Path) -> int:
                 absorber=str(xanes_spec.get("absorber", absorber)),
                 edge=str(xanes_spec.get("edge", edge)),
                 run_dir=xanes_spec.get("run_dir"),
-                append=index > 0,
+                append=True,
                 path_root=Path(root),
             )
 
@@ -1288,39 +1297,24 @@ def run_check(paths: Sequence[str]) -> int:
 
 
 def _classify(paths: Sequence[str]) -> dict[str, str]:
-    """Map each given database path to its role by file name, then by content."""
+    """Map each given database path to its role by file name, then by content.
+
+    Delegates to the package so that this script and ``sacdip db`` cannot drift
+    apart on what counts as which database; the script already imports the
+    package for the schema and the integrity rules.
+    """
     roles: dict[str, str] = {}
     for path in paths:
-        name = Path(path).name
-        role = next((r for r, f in schema.DB_ROLES.items() if f == name), None)
-        if role is None:
-            role = _role_from_content(path)
+        try:
+            role = cli.guess_role(path)
+        except query.DatabaseError as exc:
+            raise ParseError(str(exc)) from None
         if role in roles:
             raise ParseError(
                 "two databases classified as " + role + ": " + roles[role] + " and " + path
             )
         roles[role] = path
     return roles
-
-
-def _role_from_content(path: str) -> str:
-    """Guess a database's role from the keys of its first row."""
-    rows = query.read_rows(path, with_data=False)
-    if not rows:
-        raise ParseError(
-            str(path) + " is empty and is not named after one of the three roles; "
-            "rename it to " + ", ".join(schema.DB_ROLES.values())
-        )
-    keys = set(rows[0].kvp)
-    if "run_type" in keys:
-        return "xps_clusters"
-    if "absorber_element" in keys:
-        return "xanes_periodic"
-    if "adsorbate" in keys:
-        return "performance"
-    raise ParseError(
-        "cannot classify " + str(path) + ": its rows match none of the three schemas"
-    )
 
 
 # ==========================================================================

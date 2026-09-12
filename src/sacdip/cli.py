@@ -52,7 +52,7 @@ def _cmd_db(args: argparse.Namespace) -> int:
         if args.db_action == "check":
             return _db_check(args.databases)
         if args.db_action == "info":
-            role = args.role or _guess_role(args.database)
+            role = args.role or guess_role(args.database)
             print(query.summarise(args.database, role))
             return 0
         if args.db_action == "sites":
@@ -73,7 +73,7 @@ def _db_check(paths: Sequence[str]) -> int:
 
     roles: dict[str, str] = {}
     for path in paths:
-        role = _guess_role(path)
+        role = guess_role(path)
         if role in roles:
             print(
                 f"sacdip: two databases classified as {role}: {roles[role]} and {path}",
@@ -96,8 +96,17 @@ def _db_check(paths: Sequence[str]) -> int:
     return 0 if report.ok else 1
 
 
-def _guess_role(path: str) -> str:
-    """Return a database's role from its file name, falling back to its rows."""
+def guess_role(path: str) -> str:
+    """Return a database's role from its file name, falling back to its rows.
+
+    Public because ``scripts/build_dbs.py`` uses it too: the build-time tool and
+    the runtime must not drift apart on what counts as which database.
+
+    Raises
+    ------
+    db.query.DatabaseError
+        If the database is empty and unnamed, or its rows match no schema.
+    """
     from pathlib import Path
 
     from .db import query, schema

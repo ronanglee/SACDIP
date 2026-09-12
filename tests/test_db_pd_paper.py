@@ -401,6 +401,31 @@ def test_the_multi_absorber_site_still_has_one_convolved_spectrum(dbs):
     assert schema.XANES_DATA_RAW_KEY not in row.data
 
 
+def test_the_stored_raw_spectra_do_not_contain_the_edge_parameter_line(dbs):
+    """Added by QA in the Phase 1 review.
+
+    ``read_fdmnes_spectrum`` anchors on the column-title line precisely so that
+    the first line of ``run.txt`` -- ``24350.000  46  1  1 ...``, the edge
+    parameters -- is not read as a data point.  The parser fixture test
+    ``test_run_txt_edge_parameter_line_is_not_read_as_a_data_point`` pins the
+    parser; nothing pinned the *database*, and the shipped rows were written by
+    a pre-fix build.  This asserts on the artefact itself, which is what later
+    phases actually read.
+    """
+    _, xanes, _ = dbs
+    for site_id, row in query.select_xanes(xanes).items():
+        if schema.XANES_DATA_RAW_KEY not in row.data:
+            continue
+        raw_mu = np.asarray(row.data[schema.XANES_DATA_RAW_KEY], dtype=float)
+        raw_energy = np.asarray(row.data["energy_ev_raw"], dtype=float)
+        assert len(raw_mu) == len(raw_energy), site_id
+        assert raw_energy[0] == pytest.approx(-10.0), site_id
+        assert np.all(np.diff(raw_energy) > 0), site_id
+        assert raw_energy.max() < 1000.0, site_id
+        assert raw_mu.max() < 1.0, site_id
+        assert len(raw_energy) == len(row.data["energy_ev"]), site_id
+
+
 # --------------------------------------------------------------------------
 # performance
 # --------------------------------------------------------------------------
@@ -509,6 +534,52 @@ def test_the_reference_rows_carry_the_chemical_potentials(dbs):
     assert float(references["H2"]["energy_ev"]) == pytest.approx(-7.178)
     assert float(references["N2"]["energy_ev"]) == pytest.approx(-13.935)
     assert float(references["NH3"]["energy_ev"]) == pytest.approx(-18.461)
+
+
+def test_no_gas_reference_claims_zero_entropy(dbs):
+    """A cached ``ts_ev`` of 0.0 is not "unknown", it is a wrong number.
+
+    Found by QA in the Phase 1 review: an earlier manifest wrote ``ts_ev: 0.0``
+    for H2, N2 and NH3, which made their ``dg_corr_ev`` wrong by 0.40, 0.59 and
+    0.60 eV at 298.15 K -- and silently, because ``corr_temperature_k`` then
+    equals the example input's experiment temperature, so the temperature
+    mismatch warning of section 4.3 never fires.
+    """
+    _, _, perf = dbs
+    for row in query.read_rows(perf, with_data=False):
+        if row.site_id != schema.REFERENCE_SITE_ID:
+            continue
+        if "ts_ev" in row.kvp:
+            assert float(row["ts_ev"]) != 0.0, str(row["adsorbate"])
+
+
+def test_gas_references_have_no_cached_free_energy_correction(dbs):
+    """Their entropy is strongly temperature dependent, so no single cached
+    number is right: these references are used at the synthesis temperature
+    (900 C) as well as at the experiment temperature.
+
+    Leaving ``dg_corr_ev`` unset is what forces the runtime down the
+    ``IdealGasThermo`` path that ``geometry``, ``symmetry_number`` and ``spin``
+    are stored for, instead of silently preferring a cached value.
+    """
+    _, _, perf = dbs
+    for row in query.read_rows(perf, with_data=False):
+        if row.site_id != schema.REFERENCE_SITE_ID or str(row["adsorbate"]) == "Pd_ref":
+            continue
+        assert "dg_corr_ev" not in row.kvp, str(row["adsorbate"])
+        assert schema.dg_corr(row.kvp) is None
+
+
+def test_reference_rows_do_not_claim_to_contain_the_metal(dbs):
+    """A gas molecule is not made of palladium; the top-level manifest default
+    must not leak into the reference rows."""
+    _, _, perf = dbs
+    for row in query.read_rows(perf, with_data=False):
+        if row.site_id != schema.REFERENCE_SITE_ID:
+            continue
+        if str(row["adsorbate"]) == "Pd_ref":
+            continue
+        assert str(row["metal"]) == "none", str(row["adsorbate"])
 
 
 def test_gas_references_carry_what_ideal_gas_thermochemistry_needs(dbs):

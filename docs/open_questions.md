@@ -1,8 +1,14 @@
 # Open questions for Ronan
 
-Work plan section 8 lists five; this file tracks their live status plus the two
-data gaps that Phase 1 discovered. Items marked **blocking** stop a named phase
-from reproducing a published number.
+Work plan section 8 lists five; this file tracks their live status plus what the
+Phase 1 build and its QA review turned up. Items marked **blocking** stop a named
+phase from reproducing a published number.
+
+Two of them need a decision from you rather than a file:
+
+- **A** — the graphene reference energy (two numbers would do), for Phase 2.
+- **B** — seven of the nine Table 3 R-factors do not reproduce from the raw data,
+  and the published ordering of the top two is inverted, for Phase 3.
 
 ---
 
@@ -39,7 +45,58 @@ The test `test_the_graphene_reference_is_still_missing` in
 `tests/test_db_pd_paper.py` documents the gap and is written to **fail once the
 row exists**, as a reminder to delete it and add the Table 3 assertions.
 
-### B. ORR adsorbate OUTCARs — blocks Phase 6 (work plan question 2)
+### B. PDF Table 3 R-factors are not reproducible from the raw data — blocks Phase 3
+
+**Found by QA during the Phase 1 review. This one needs your judgement before
+Phase 3 starts, under work plan section 9 rule 2.**
+
+Recomputing the R-factor with the baseline notebook's own formula (cell 0:
+min–max normalise both spectra, shift the calculated one by +7.8 eV, cubic
+interpolation onto the 74-point `experiments/wang_exp_vals.csv` grid,
+Σ(μ_exp − μ_calc)² / Σμ_exp²) gives:
+
+| site | recomputed | PDF Table 3 | rel. error |
+|---|---|---|---|
+| PdN4C10 | 0.00232 | 0.00231 | +0.4 % ✓ |
+| PdN4C10+1N | **0.00221** | 0.00257 | −14 % ✗ |
+| PdN4CZ | 0.00241 | 0.00260 | −7 % ✗ |
+| PdN4CZ+1N | 0.00328 | 0.00404 | −19 % ✗ |
+| PdN4CA | 0.00468 | 0.00585 | −20 % ✗ |
+| PdN4CA+1N | 0.00486 | 0.00587 | −17 % ✗ |
+| PdN4C12 | 0.00849 | 0.00959 | −11 % ✗ |
+| PdN4C8 | 0.01276 | 0.01264 | +0.9 % ✓ |
+| Pd4N3C10 | 0.02406 | 0.02681 | −10 % ✗ |
+
+The work plan's tolerance (§6.2) is 5 % relative, so seven of the nine miss it.
+
+**This is not an extraction bug.** QA got the same numbers three independent
+ways: from the shipped `xanes_periodic.db`, by running the notebook cell
+directly on the raw `run_conv.txt` files, and from the *second, independent* run
+set at `claude_revision/paper_xanes_redo/<site>/fdmnes/...`. A scan over energy
+shifts 5.0–11.0 eV crossed with cubic and linear interpolation cannot bring the
+worst relative error below 14 %.
+
+Two things are worth your attention:
+
+1. **The published ordering `PdN4C10 < PdN4C10+1N` is inverted in the data**
+   (0.00232 vs 0.00221). Note that PDF **Figure 1's x-axis lists `PdN4C10+1N`
+   first**, which is consistent with the data rather than with Table 3's row
+   order — so this may be a transcription slip in the table.
+2. The two sites whose R-factors *do* reproduce are the first and the last of
+   the series, which is the pattern you would expect if the table's middle rows
+   came from a different run or a different normalisation window.
+
+Nothing about the paper's *conclusion* moves: screening is on ΔG_f ≤ 0, and the
+work plan is explicit that the R-factor is reported and never filters. But
+Phase 3's acceptance rows cannot pass as written, and section 9 rule 2 forbids
+loosening the tolerance.
+
+**What is needed:** either the exact normalisation/shift/grid used for Table 3,
+or confirmation that Table 3 should be regenerated from the current data (in
+which case the work plan's §6.2 R-factor row and the ordering row both need
+updating, and so does the paper's table).
+
+### C. ORR adsorbate OUTCARs — blocks Phase 6 (work plan question 2)
 
 `performance.db` currently holds only `clean` rows. Phase 6 needs `OOH`, `O` and
 `OH` (vacuum and implicit) for the sites that pass screening, plus an `H2O`
@@ -52,7 +109,7 @@ Phases 1–5 are unaffected: identification and stability need none of this.
 
 ## Data gaps found in Phase 1 (not blocking, but the report must say so)
 
-### C. Three sites were never run with implicit solvent
+### D. Three sites were never run with implicit solvent
 
 `PdN4C8`, `PdN4C12` and `Pd4N3C10` have no `OUTCAR.opt_sol` in the
 formation-energy backups. Their vacuum energies are complete, so PDF Table 3 (a
@@ -67,7 +124,7 @@ rather than an answer under a treatment nobody asked for.
 Both of the sites that actually pass the ΔG_f ≤ 0 screen (`PdN4C10`,
 `PdN4C10+1N`) do have solvated energies, so the headline result is unaffected.
 
-### D. Two ADF runs of `PdN4C8` produced no energy
+### E. Two ADF runs of `PdN4C8` produced no energy
 
 - cluster 1 `hole` never ran;
 - cluster 2 `valence_hole` terminated normally but printed no `Bond Energy`.
@@ -77,7 +134,7 @@ That leaves two complete run-type triplets, below the minimum of three, so
 `PdN4C8` is screened out on formation energy anyway (ΔG_f = 11.38 eV, the least
 stable of the nine), so nothing published depends on it.
 
-### E. Five ADF outputs contain an `ERROR` line
+### F. Five ADF outputs contain an `ERROR` line
 
 | site | environment | cluster | run |
 |---|---|---|---|
@@ -100,7 +157,7 @@ from the stored energies, so the error did not corrupt the result. Still, an
 engine that reports failure and an energy in the same file is worth a glance
 before the paper's SI is cited on it.
 
-### F. `PdN4C8` has no INCAR or KPOINTS in its backup
+### G. `PdN4C8` has no INCAR or KPOINTS in its backup
 
 Only `OUTCAR.opt` survives. `ENCUT` is recovered from the OUTCAR header
 instead; the k-point mesh is simply not recorded for that row (`kpoints` is an
@@ -143,7 +200,15 @@ optional column). The energy, which is all Table 3 needs, is unaffected.
    questionable. It is excluded by name in `scripts/pd_paper_sites.yaml`, not in
    code.
 
-4. **The environment type defaults to `pyridinic`**, with only the graphitic
+4. **`PdN4CA+1N / 5-n_1s` is labelled graphitic, where the baseline would have
+   called it pyridinic.** The baseline rule is `'5_n_1s' == k or 'graph' in k`,
+   which fails on this site's hyphenated directory name (`5-n_1s`). Its
+   extrapolated E_B^VBM is 401.13 eV — squarely graphitic, and 1.4 eV above the
+   site's two pyridinic environments — so the label in `pd_paper_sites.yaml` is
+   the correct one and the baseline's was a string-matching accident. The site
+   never passes the ΔG_f screen, so nothing published moves. Flagged by QA.
+
+5. **The environment type defaults to `pyridinic`**, with only the graphitic
    environments named in each site's `env_map`. This reproduces the baseline
    rule (`'5_n_1s' == k or 'graph' in k` → graphitic) without hard-coding a
    label in package code.

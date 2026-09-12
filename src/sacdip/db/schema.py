@@ -167,8 +167,11 @@ XANES_COLUMNS: dict[str, Column] = _cols(
 #: Required keys of the ``data`` dict of an ``xanes_periodic.db`` row.
 XANES_DATA_KEYS: tuple[str, ...] = ("energy_ev", "mu")
 
-#: Optional key of the ``data`` dict: the raw unconvolved spectrum.
+#: Optional keys of the ``data`` dict: the raw unconvolved spectrum and its own
+#: abscissa.  FDMNES writes the raw and convolved spectra on the same grid in
+#: practice, but they are stored separately rather than assumed equal.
 XANES_DATA_RAW_KEY: str = "mu_raw"
+XANES_DATA_RAW_ENERGY_KEY: str = "energy_ev_raw"
 
 # --------------------------------------------------------------------------
 # performance.db  (work plan section 4.3)
@@ -642,6 +645,7 @@ __all__ = [
     "SiteReport",
     "XANES_COLUMNS",
     "XANES_DATA_KEYS",
+    "XANES_DATA_RAW_ENERGY_KEY",
     "XANES_DATA_RAW_KEY",
     "XPS_COLUMNS",
     "XPS_RUN_TYPES",
