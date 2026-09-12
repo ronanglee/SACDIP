@@ -1,0 +1,119 @@
+# SACDIP — inverted exploration
+
+**SACDIP** (Single Atom Catalyst DIscovery Platform) turns measured spectra into an
+active-site distribution. In *inverted exploration* mode you hand the program an XPS
+core-level spectrum, a XANES spectrum and a handful of synthesis and experiment
+parameters; it searches a pre-computed database of candidate single-atom-catalyst
+structures, screens them on their free energy of formation, fits the experimental XPS
+peak with the extrapolated ΔSCF binding energies of the surviving sites, and reports the
+resulting site distribution together with its oxygen-reduction performance (activity,
+selectivity from a combined 2e⁻/4e⁻ volcano, stability from the solvated formation
+energy). No electronic-structure code and no HPC access are needed at run time.
+
+The procedure is the one published in
+
+> R. Gleeson, A. Fortunelli, M. M. Hommelgaard, M. Stener, Y. Hu, H. A. Hansen,
+> *An Integrated Spectroscopy–Microkinetic Approach to Identifying Active-Site
+> Distributions in Palladium Single-Atom Catalysts*, **ChemSusChem** 2026, 19:e71026.
+> DOI [10.1002/cssc.71026](https://doi.org/10.1002/cssc.71026) (open access, CC-BY).
+
+Equation, table and figure numbers in the code and in the generated report refer to that
+article. Reference data for the worked Pd–N–C example: DTU Data,
+DOI [10.11583/DTU.30416629](https://doi.org/10.11583/DTU.30416629).
+
+## Status
+
+Version `0.1.0.dev0` — **phase 0 (scaffold) only**. The command-line interface exists and
+`sacdip --help` works; `sacdip run`, `sacdip validate` and `sacdip db` are stubs that exit
+with code 2. The build plan is in
+[`claude/SACDIP_inverted_exploration_workplan.md`](claude/SACDIP_inverted_exploration_workplan.md).
+
+Scope of v1: the oxygen reduction reaction only; ASE (SQLite) databases only; thermodynamic
+volcano rather than a microkinetic model.
+
+## Install
+
+```bash
+python -m pip install -e ".[dev]"   # from a clone
+sacdip --help
+```
+
+Python ≥ 3.10. Dependencies: numpy, scipy, ase, pyyaml, pandas, matplotlib.
+
+## Usage
+
+```bash
+sacdip validate input.yaml     # check the input file, the spectra and the databases
+sacdip run input.yaml          # run the pipeline, write results/ (JSON, markdown, figures)
+sacdip db check *.db           # cross-database integrity report
+```
+
+Everything the program does is fixed by one input file:
+
+```yaml
+sacdip_version: 1
+sample:
+  name: Wang2022_PdNC
+  metal: Pd
+  reaction: orr                    # only "orr" in v1
+  synthesis_temperature_c: 900     # sets mu_N (Eq. 3), the gas free energies and Eq. 10
+  experiment_temperature_c: 25     # sets every performance free energy; no default
+  nh3_richness_n: 2.6              # NH3-richness of the synthesis; dDeltaG_f/dn ~ -0.95 eV
+
+xps:
+  file: wang_et_al_xps_pyridinic_background_corrected.csv
+  core_level: N1s
+  background: shirley_applied
+  reference_peaks:                 # experimental anchors, keyed by env_type
+    pyridinic: 398.2
+    graphitic: 400.8
+  fit_peak: pyridinic
+  metal_free_reference:
+    label: N-doped pyridinic
+    binding_energy_ev: 397.9
+  sigma_ev: 0.58
+  lineshape: gaussian              # gaussian | voigt
+  solver: exact                    # exact | slsqp
+  be_uncertainty_ev: 0.1
+  round_positions_to_ev: 0.1
+
+xanes:
+  file: wang_exp_vals.csv
+  edge: Pd-K
+  energy_shift_ev: 7.8             # or "auto"
+  normalisation: minmax
+  rfactor_warn_ratio: 2.0
+
+screening:
+  criterion: dgf_le_zero           # DeltaG_f <= 0 is the only criterion in v1
+  sites:
+    include: []
+    exclude: []
+
+databases:
+  xps_clusters: xps_clusters.db
+  xanes_periodic: xanes_periodic.db
+  performance: performance.db
+  candidate_filter: {metal: Pd}
+
+output:
+  dir: results/
+  figures: true
+```
+
+## The databases
+
+Three ASE SQLite databases, linked only by the `site_id` string:
+
+| database | one row per | holds |
+|---|---|---|
+| `xps_clusters.db` | (site, cluster size, excited atom, core level, run type) | ΔSCF cluster energies for the 1/√N extrapolation |
+| `xanes_periodic.db` | (site, absorber, edge) | simulated XANES spectra of the periodic structure |
+| `performance.db` | (site, adsorbate, solvation) | DFT energies plus vibrational/entropic corrections |
+
+`scripts/build_dbs.py` builds them from raw ADF, FDMNES and VASP output. It is a build-time
+tool for people with HPC access and is not imported by the runtime package.
+
+## License
+
+MIT (see [`LICENSE`](LICENSE)) — provisional default pending confirmation by the author.

@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.qa/
+.pytest_cache/
+.coverage
+results/
+*.db-journal
+docs/paper/*.pdf
