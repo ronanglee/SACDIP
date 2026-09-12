@@ -165,6 +165,25 @@ optional column). The energy, which is all Table 3 needs, is unaffected.
 
 ---
 
+## A change to the work plan that QA recommends, for you or QA to make
+
+Not mine to apply: the builder does not edit the QA checklist or the work plan.
+
+Raised in the Phase 1 round-2 review. The gas reference rows now carry `zpe_ev`
+and `cp_ev` but deliberately **no** `ts_ev` and no `dg_corr_ev` (see the
+manifest comment for why). That is correct, but it leaves a trap for Phase 6: a
+`thermal.free_energy()` that assembles `E + zpe + cp` and forgets the entropy
+term reproduces exactly the error that was just removed — **+0.404 eV for H₂,
++0.592 for N₂, +0.596 for NH₃** at 298.15 K.
+
+QA suggests one extra line in the **Phase 6 QA gate** of work plan section 7:
+
+> `thermal.free_energy` must never assemble G for a `_ref` gas row from
+> `zpe_ev` / `cp_ev` directly; a row with `geometry` set goes through
+> `IdealGasThermo` or raises.
+
+---
+
 ## Resolved or proceeding under the stated default
 
 | # | Question | Status |
