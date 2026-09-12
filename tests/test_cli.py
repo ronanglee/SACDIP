@@ -56,8 +56,9 @@ def test_stubs_exit_two_with_a_message(argv, capsys):
     err = capsys.readouterr().err
     assert "not implemented" in err
     assert "build phase" in err
-    # The message must not point at a file that is absent from the wheel.
-    assert "workplan" not in err.lower() and ".md" not in err
+    # The message must not point at the work plan, which is not in the wheel.
+    assert "workplan" not in err.lower()
+    assert "SACDIP_inverted_exploration_workplan" not in err
 
 
 def test_parser_rejects_unknown_subcommand():

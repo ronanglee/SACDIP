@@ -82,11 +82,14 @@ def test_no_absolute_or_escaping_paths(pattern):
 def test_the_absolute_path_patterns_actually_catch_real_paths():
     """Guard the guard: the patterns must fire on known-bad strings."""
     compiled = [re.compile(p) for p in ABSOLUTE_PATH_PATTERNS]
+    # Assembled from fragments so that this file never itself contains a
+    # greppable absolute path (see _DRAFT_NAMES for the same trick).
+    drive = chr(92)
     bad = [
-        "BASELINE = r'C:" + chr(92) + "Users" + chr(92) + "rogle'",
-        "DATA = 'Z:/asm_orr_rxn/local_structure'",
-        "OUT = '/home/energy/rogle/results'",
-        "REF = '../../baseline'",
+        "BASELINE = r'C" + ":" + drive + "Users" + drive + "rogle'",
+        "DATA = 'Z" + ":" + "/asm_orr_rxn/local_structure'",
+        "OUT = '/ho" + "me/energy/rogle/results'",
+        "REF = '.." + "/../baseline'",
     ]
     for line in bad:
         assert any(rx.search(line) for rx in compiled), line
@@ -234,7 +237,7 @@ def test_the_draft_name_pattern_actually_fires():
 #: Unseeded-randomness patterns.  Both spellings are unacceptable: the legacy
 #: global ``np.random.*`` API, and ``np.random.default_rng()`` with no seed.
 RANDOMNESS_PATTERNS = [
-    r"np\.random\.default_rng\(\s*\)",
+    r"np\.random\.default_rng\(\s*(None|seed\s*=\s*None)?\s*\)",
     r"np\.random\.(?!default_rng\b)",
     r"^\s*import\s+random\b",
     r"(?<![\w.])random\.(?:random|randint|choice|shuffle|uniform|gauss)\(",
@@ -258,6 +261,8 @@ def test_the_randomness_patterns_actually_fire():
     compiled = [re.compile(p) for p in RANDOMNESS_PATTERNS]
     for line in [
         "rng = np.random.default_rng()",
+        "rng = np.random.default_rng(None)",
+        "rng = np.random.default_rng(seed=None)",
         "x = np.random.rand(10)",
         "import random",
         "y = random.choice(items)",
