@@ -4,68 +4,19 @@ Work plan section 8 lists five; this file tracks their live status plus what the
 Phase 1 build and its QA review turned up. Items marked **blocking** stop a named
 phase from reproducing a published number.
 
-One of them still needs a decision from you rather than a file:
-
-- **B** — seven of the nine Table 3 R-factors do not reproduce from the raw data,
-  and the published ordering of the top two is inverted, for Phase 3.
+Nothing is blocking a phase right now. **C** still needs a decision from you
+before Phase 6 runs (which H2O convention the computational hydrogen electrode
+should use), but Phases 2-5 do not touch it.
 
 **A is closed.** The graphene reference is in `performance.db` and all nine
-Table 3 formation energies reproduce; see "Closed" below.
+Table 3 formation energies reproduce; see "Resolved" below.
+
+**B is closed by your ruling of 2026-09-14:** reproducing the baseline notebook's
+R-factor is the acceptance criterion, and PDF Table 3 is not. Details below.
 
 ---
 
 ## Blocking
-
-### B. PDF Table 3 R-factors are not reproducible from the raw data — blocks Phase 3
-
-**Found by QA during the Phase 1 review. This one needs your judgement before
-Phase 3 starts, under work plan section 9 rule 2.**
-
-Recomputing the R-factor with the baseline notebook's own formula (cell 0:
-min–max normalise both spectra, shift the calculated one by +7.8 eV, cubic
-interpolation onto the 74-point `experiments/wang_exp_vals.csv` grid,
-Σ(μ_exp − μ_calc)² / Σμ_exp²) gives:
-
-| site | recomputed | PDF Table 3 | rel. error |
-|---|---|---|---|
-| PdN4C10 | 0.00232 | 0.00231 | +0.4 % ✓ |
-| PdN4C10+1N | **0.00221** | 0.00257 | −14 % ✗ |
-| PdN4CZ | 0.00241 | 0.00260 | −7 % ✗ |
-| PdN4CZ+1N | 0.00328 | 0.00404 | −19 % ✗ |
-| PdN4CA | 0.00468 | 0.00585 | −20 % ✗ |
-| PdN4CA+1N | 0.00486 | 0.00587 | −17 % ✗ |
-| PdN4C12 | 0.00849 | 0.00959 | −11 % ✗ |
-| PdN4C8 | 0.01276 | 0.01264 | +0.9 % ✓ |
-| Pd4N3C10 | 0.02406 | 0.02681 | −10 % ✗ |
-
-The work plan's tolerance (§6.2) is 5 % relative, so seven of the nine miss it.
-
-**This is not an extraction bug.** QA got the same numbers three independent
-ways: from the shipped `xanes_periodic.db`, by running the notebook cell
-directly on the raw `run_conv.txt` files, and from the *second, independent* run
-set at `claude_revision/paper_xanes_redo/<site>/fdmnes/...`. A scan over energy
-shifts 5.0–11.0 eV crossed with cubic and linear interpolation cannot bring the
-worst relative error below 14 %.
-
-Two things are worth your attention:
-
-1. **The published ordering `PdN4C10 < PdN4C10+1N` is inverted in the data**
-   (0.00232 vs 0.00221). Note that PDF **Figure 1's x-axis lists `PdN4C10+1N`
-   first**, which is consistent with the data rather than with Table 3's row
-   order — so this may be a transcription slip in the table.
-2. The two sites whose R-factors *do* reproduce are the first and the last of
-   the series, which is the pattern you would expect if the table's middle rows
-   came from a different run or a different normalisation window.
-
-Nothing about the paper's *conclusion* moves: screening is on ΔG_f ≤ 0, and the
-work plan is explicit that the R-factor is reported and never filters. But
-Phase 3's acceptance rows cannot pass as written, and section 9 rule 2 forbids
-loosening the tolerance.
-
-**What is needed:** either the exact normalisation/shift/grid used for Table 3,
-or confirmation that Table 3 should be regenerated from the current data (in
-which case the work plan's §6.2 R-factor row and the ordering row both need
-updating, and so does the paper's table).
 
 ### C. ORR adsorbate OUTCARs — blocks Phase 6 (work plan question 2)
 
@@ -87,6 +38,71 @@ number in this paper can check — the same failure mode as the `ts_ev: 0.0` tha
 QA caught in Phase 1. **What is needed:** which convention Phase 6 should use.
 
 Phases 1–5 are unaffected: identification and stability need none of this.
+
+---
+
+## Closed by your ruling — but Phase 3 is built on it
+
+### B. PDF Table 3 R-factors are not reproducible from the raw data
+
+**Ronan's ruling, 2026-09-14: reproduce the notebook, ignore the paper's table.**
+Phase 3's acceptance rows are the baseline notebook's R-factors; PDF Table 3 is
+no longer a target. Work plan section 6.2 has been updated accordingly (both
+copies), which is the section 9 rule 2 exemption being exercised, not a
+tolerance being loosened.
+
+#### What reproduces
+
+Notebook cell 0's formula — min-max normalise both spectra, shift the calculated
+one by +7.8 eV, cubic interpolation onto the 74-point
+`experiments/wang_exp_vals.csv` grid, Sigma(mu_exp - mu_calc)^2 / Sigma mu_exp^2 —
+run two ways: on the raw `run_conv.txt` files exactly as the notebook slices them,
+and on the arrays as shipped in `xanes_periodic.db`.
+
+| site | notebook cell 0 | from `xanes_periodic.db` | deviation | PDF Table 3 |
+|---|---|---|---|---|
+| PdN4C10 | 0.002345 | 0.002324 | -0.87 % | 0.00231 |
+| PdN4C10+1N | 0.002224 | 0.002205 | -0.83 % | 0.00257 |
+| PdN4CZ | 0.002420 | 0.002407 | -0.53 % | 0.00260 |
+| PdN4CZ+1N | 0.003284 | 0.003280 | -0.11 % | 0.00404 |
+| PdN4CA | 0.004688 | 0.004685 | -0.06 % | 0.00585 |
+| PdN4CA+1N | 0.004859 | 0.004857 | -0.05 % | 0.00587 |
+| PdN4C12 | 0.008488 | 0.008486 | -0.02 % | 0.00959 |
+| PdN4C8 | 0.012743 | 0.012762 | +0.15 % | 0.01264 |
+| Pd4N3C10 | 0.024042 | 0.024062 | +0.08 % | 0.02681 |
+
+The database reproduces the notebook everywhere, worst case 0.9 %, against a 5 %
+tolerance. The residual is one data point: the notebook's `lines[2:]` slice drops
+the first point of `run_conv.txt`, which has a single header line; the package's
+reader anchors on the column-title line and keeps it (Phase 1 decision 2). The
+ordering is identical either way.
+
+#### Two things that carry into Phase 3 and the report
+
+1. **The ordering of the top two sites is `PdN4C10+1N < PdN4C10`**, the opposite
+   of Table 3's row order, in both the notebook and the database. PDF **Figure 1's
+   x-axis lists `PdN4C10+1N` first**, which agrees with the data — so Table 3's
+   first two rows look transposed. The work plan's ordering row now reads
+   `C10+1N < C10 < CZ < ...`. The gap between them is only 5.4 %, so the *ordering*
+   row is what pins them; the 5 % value tolerance on its own would not.
+2. **Seven of nine PDF values remain unexplained**, by -7 % to -20 %. This is not
+   an extraction bug: QA got the same numbers from the shipped database, from the
+   notebook cell on the raw files, and from the *second, independent* run set at
+   `claude_revision/paper_xanes_redo/<site>/fdmnes/...`; a scan over shifts
+   5.0-11.0 eV crossed with cubic and linear interpolation never got the worst
+   relative error below 14 %. The two that do reproduce are the first and last of
+   the series, the pattern expected if the middle rows came from a different run
+   or normalisation window. **The report must say that the shipped R-factors are
+   recomputed and differ from Table 3**, and if the paper's table is ever
+   regenerated these are the numbers.
+
+Nothing about the paper's conclusion moves: screening is on Delta-G_f <= 0 and the
+R-factor is reported, never a filter (PDF section 2.1.1). The set that passes is
+{PdN4C10, PdN4C10+1N} either way.
+
+**Still to do in Phase 3:** `experiments/wang_exp_vals.csv` is not in the
+repository yet; it ships with `examples/pdnc/` per work plan section 4.4, and the
+R-factor tests depend on it.
 
 ---
 
@@ -172,6 +188,7 @@ QA suggests one extra line in the **Phase 6 QA gate** of work plan section 7:
 | # | Question | Status |
 |---|---|---|
 | 1 | Licence for PyPI | MIT, per the work plan default. Change before release if you want otherwise. |
+| B | PDF Table 3 R-factors do not reproduce | **Ruled 2026-09-14: reproduce the notebook, ignore the paper's table.** Work plan section 6.2 R-factor rows replaced with the notebook values and the corrected ordering. See the B section above for the numbers and for what the report must disclose. |
 | A | The graphene sheet reference energy | **Done.** Its OUTCAR became reachable once the build moved onto the Linux host itself; the earlier Windows `Z:` mount exposed only `/home/energy/rogle`, and the sheet lives in another group's project tree. 64 C atoms, E = -503.75023643 eV, so mu_C = -7.87109744 eV. All nine Table 3 formation energies now reproduce. |
 | 3 | Strip `source_path` to relative in shipped databases | **Done.** Every row in all three shipped databases has a relative path; `test_every_source_path_is_relative` enforces it. |
 | 4 | Ship 7.8 eV XANES shift or `auto` | Phase 3. Plan stands: ship 7.8 in the example, implement `auto` too. |

@@ -408,8 +408,8 @@ output:
 | ΔG_f PdN4C10 / PdN4C10+1N | −4.235 / −4.201 eV (PDF: −4.23 / −4.20) | 0.005 | Table 3 |
 | ΔG_f PdN4CZ, PdN4CZ+1N, PdN4CA, PdN4CA+1N, PdN4C12, PdN4C8, Pd4N3C10 | 3.45, 3.03, 3.30, 2.97, 4.20, 11.38, 3.15 eV | 0.02 | Table 3 |
 | ΔG_f ordering | C10 < edge/zigzag < C12 < C8 | exact | §3.1 |
-| R-factor, all nine sites | 0.00231, 0.00257, 0.00260, 0.00404, 0.00585, 0.00587, 0.00959, 0.01264, 0.02681 | 5 % relative | Table 3 |
-| R-factor ordering | C10 < C10+1N < CZ < CZ+1N < CA < CA+1N < C12 < C8 < Pd4N3C10 | exact | Table 3 |
+| R-factor, all nine sites | 0.002345, 0.002224, 0.002420, 0.003284, 0.004688, 0.004859, 0.008488, 0.012743, 0.024042 | 5 % relative | baseline notebook cell 0, **not** Table 3 — see open question B |
+| R-factor ordering | C10+1N < C10 < CZ < CZ+1N < CA < CA+1N < C12 < C8 < Pd4N3C10 | exact | baseline notebook cell 0; the first two are transposed in Table 3 |
 | Sites passing screen (ΔG_f ≤ 0) | {PdN4C10, PdN4C10+1N} | exact | Table 3 caption |
 | E_B^VBM PdN4C10 (N 1s) | 398.495 eV (PDF: 398.5) | 0.01 | Table 4, Fig. S10a |
 | E_B^VBM PdN4C10+1N (two pyridinic env.) | 399.082, 399.272 eV (PDF: 399.1, 399.3) | 0.01 | Table 4, Fig. S10b,c |
@@ -427,6 +427,23 @@ output:
 | Boltzmann (900 °C, two sites) | 58.1 / 41.9 % (PDF: 58 / 42) | 0.5 % | §3.1 |
 | Boltzmann with μ_N perturbed by 5 % | PdN4C10 → ≈100 % | report only | §3.1 |
 | Override `sites.include: [PdN4CZ]` → three-site distribution | PdN4C10 44 %, PdN4C10+1N 14 %, PdN4CZ 42 % | 1 % | §3.1 |
+
+**R-factor targets are the baseline notebook's, not the PDF's** (Ronan's ruling on
+open question B, 2026-09-14). Seven of the nine PDF Table 3 R-factors do not
+reproduce from the raw FDMNES output by any normalisation/shift/interpolation
+combination tried, and Table 3's first two rows are transposed relative to the
+data (PDF Fig. 1's x-axis agrees with the data). Reproducing notebook cell 0 is
+the acceptance criterion; the paper's table is not. Nothing published moves:
+screening is on ΔG_f ≤ 0 and the R-factor is reported, never a filter (§2.1.1).
+
+The values above are notebook cell 0 run on the raw `run_conv.txt` files. The
+package's own FDMNES reader keeps the first data point that the notebook's
+`lines[2:]` slice drops, which shifts each R-factor by at most 0.9 % — inside the
+5 % tolerance, and it leaves the ordering unchanged. Computed from the shipped
+`xanes_periodic.db` the nine values are 0.002324, 0.002205, 0.002407, 0.003280,
+0.004685, 0.004857, 0.008486, 0.012762, 0.024062. Note that the gap between the
+top two sites is only 5.4 %, so the ordering row, not the value row, is what
+pins them.
 
 Optional (Phase 4, if the validation ΔSCF outputs under the `validation` symlink are complete): PDF Table 1 — graphene C 1s 284.7, N-doped graphitic N 1s 400.7 and C 1s 285.8, N-doped pyridinic N 1s 397.9, edge N-doped pyrrolic N 1s 400.1 eV (VBM), tolerance 0.05 eV; MAE 0.10 eV.
 
