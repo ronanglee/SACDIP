@@ -313,6 +313,9 @@ def screen(
     passing_with_r = [s for s in passing if s in results]
     if len(passing_with_r) > 1:
         best = min(results[s].r_factor for s in passing_with_r)
+        # A best of exactly zero makes the ratio meaningless (everything is
+        # infinitely worse than a perfect match), so no site is flagged.  Only
+        # a synthetic or degenerate spectrum reaches that.
         if best > 0.0:
             for site in passing_with_r:
                 if results[site].r_factor > warn_ratio * best:

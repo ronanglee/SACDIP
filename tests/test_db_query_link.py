@@ -131,17 +131,31 @@ def test_select_xps_candidates_groups_by_site_then_environment(three_dbs):
     assert len(grouped["Full"]["n_1s"]) == 9
 
 
-def test_include_and_exclude_narrow_the_candidate_set(three_dbs):
+def test_only_and_exclude_narrow_the_candidate_set(three_dbs):
     xps, _, _ = three_dbs
-    assert sorted(query.select_xps_candidates(xps, include=["Full"])) == ["Full"]
+    assert sorted(query.select_xps_candidates(xps, only=["Full"])) == ["Full"]
     assert sorted(query.select_xps_candidates(xps, exclude=["Full"])) == ["NoPerf"]
 
 
-def test_exclude_wins_over_include(three_dbs):
+def test_exclude_wins_over_only(three_dbs):
     """Both given, the site is dropped: exclusion is the safer reading."""
     xps, _, _ = three_dbs
-    grouped = query.select_xps_candidates(xps, include=["Full"], exclude=["Full"])
+    grouped = query.select_xps_candidates(xps, only=["Full"], exclude=["Full"])
     assert grouped == {}
+
+
+def test_the_old_include_argument_is_refused_loudly(three_dbs):
+    """It was renamed to ``only``; ``**extra`` would otherwise swallow it.
+
+    An unknown keyword becomes a key-value-pair filter that matches nothing and
+    is silently ignored, so a caller left on the old name would get every
+    candidate back and never know.  The YAML key of the same name means the
+    opposite thing (an additive override on the passing set), which is exactly
+    why the argument was renamed.
+    """
+    xps, _, _ = three_dbs
+    with pytest.raises(query.DatabaseError, match="renamed to 'only'"):
+        query.select_xps_candidates(xps, include=["Full"])
 
 
 def test_a_core_level_absent_from_the_database_returns_nothing(three_dbs):

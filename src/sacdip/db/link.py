@@ -173,7 +173,7 @@ def resolve_candidates(
     core_level: str | None = None,
     reaction: str = "orr",
     solvation: str | None = None,
-    include: Sequence[str] | None = None,
+    only: Sequence[str] | None = None,
     exclude: Sequence[str] | None = None,
     candidate_filter: Mapping[str, Any] | None = None,
     min_cluster_sizes: int = schema.MIN_CLUSTER_SIZES,
@@ -195,8 +195,11 @@ def resolve_candidates(
     solvation:
         Restrict performance rows to one treatment; ``None`` takes whatever the
         database holds and leaves the choice to :func:`query.preferred_solvation`.
-    include, exclude:
-        Optional ``site_id`` overrides from ``screening.sites`` in the input file.
+    only, exclude:
+        Optional ``site_id`` row filters: which candidates to read at all.  Not
+        the input file's ``screening.sites``, whose ``include`` is an additive
+        override on the *passing* set handled by
+        :func:`sacdip.xanes.screen.screen` as ``force_pass``.
     candidate_filter:
         Further kvp filters from ``databases.candidate_filter``.
     min_cluster_sizes:
@@ -213,7 +216,7 @@ def resolve_candidates(
         xps_db,
         metal=metal,
         core_level=core_level,
-        include=include,
+        only=only,
         exclude=exclude,
         **extra,
     )

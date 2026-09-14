@@ -25,6 +25,12 @@ class SpectrumError(ValueError):
     """A spectrum file is unreadable, malformed, or physically unusable."""
 
 
+#: Two abscissae closer than this are treated as the same point.  Far below
+#: any real spectrometer resolution and far above float64 noise, so it catches
+#: a duplicate that survived a round-trip through text without ever merging two
+#: genuinely distinct points.
+DUPLICATE_TOLERANCE_EV: float = 1e-9
+
 #: Column separators tried in order.  Whitespace last, since it also splits
 #: comma-separated rows that reached here with stray spaces.
 _DELIMITERS = (",", "\t", None)
@@ -44,9 +50,11 @@ class Spectrum:
     source:
         The file it was read from, for error messages and the report.
     was_reordered:
-        True when the file's rows were not already ascending in ``x``.  Sorting
-        is silent -- row order in a digitised spectrum carries no meaning -- but
-        ``sacdip validate`` reports this so a scrambled file is still visible.
+        True when the file was written in descending ``x`` and has been
+        reversed.  That is the normal XPS binding-energy convention, so it is
+        not a problem and not a warning; it is recorded only so that a report
+        can say the file was reversed.  A file that is neither ascending nor
+        descending is refused outright, not flagged (see :func:`read_spectrum`).
     """
 
     x: np.ndarray
@@ -89,17 +97,25 @@ def read_spectrum(path: str | Path) -> Spectrum:
 
     Header lines, blank lines and ``#`` comments are skipped: a line counts as
     data only if its first two fields both parse as floats.  Rows are returned
-    sorted by ``x``.
+    ascending in ``x``.
+
+    Monotonicity is checked, not repaired.  A file written in descending ``x``
+    -- the usual XPS binding-energy convention -- is reversed silently and
+    flagged in ``was_reordered``; the direction a spectrum was swept in carries
+    no physics.  A file that is neither ascending nor descending is **refused**:
+    it is most often two scans concatenated, and sorting those together
+    interleaves them into a plausible-looking comb that no later stage can
+    detect.  That is what work plan section 6.1 means by rejecting
+    non-monotonic x.
 
     Raises
     ------
     SpectrumError
         If the file does not exist, holds fewer than two data rows, holds a
-        non-finite value, or repeats an ``x`` value.  A repeated ``x`` is
-        refused rather than deduplicated: the two rows disagree about ``y`` at
-        that point and only the person who produced the file knows which is
-        meant.  ``sacdip validate`` surfaces this before a run starts
-        (work plan section 6.1).
+        non-finite value, is not monotonic in ``x``, or repeats an ``x`` value.
+        A repeated ``x`` is refused rather than deduplicated: the two rows
+        disagree about ``y`` there and only the person who produced the file
+        knows which is meant.
     """
     p = Path(path)
     if not p.exists():
@@ -124,15 +140,34 @@ def read_spectrum(path: str | Path) -> Spectrum:
     if not np.all(np.isfinite(x)) or not np.all(np.isfinite(y)):
         raise SpectrumError(str(p) + " holds a non-finite value")
 
-    was_reordered = bool(np.any(np.diff(x) < 0))
-    order = np.argsort(x, kind="stable")
-    x, y = x[order], y[order]
-
-    duplicates = x[:-1][np.diff(x) == 0.0]
-    if duplicates.size:
-        shown = ", ".join(format(v, ".6g") for v in np.unique(duplicates)[:5])
+    steps = np.diff(x)
+    ascending = bool(np.all(steps >= 0.0))
+    descending = bool(np.all(steps <= 0.0))
+    if not ascending and not descending:
+        rises = int(np.sum(steps > 0.0))
+        falls = int(np.sum(steps < 0.0))
+        first_turn = int(np.argmax(np.sign(steps) != np.sign(steps[0]))) + 1
         raise SpectrumError(
-            str(p) + " repeats " + str(np.unique(duplicates).size)
+            str(p) + " is not monotonic in x: it rises " + str(rises)
+            + " time(s) and falls " + str(falls) + " time(s), first reversing at"
+            " row " + str(first_turn) + " (x = " + format(float(x[first_turn]), ".6g")
+            + "). This is usually two scans in one file. Sorting them together"
+            " would interleave them into a spectrum that looks plausible and is"
+            " not, so the file is refused; split it or keep one scan."
+        )
+
+    was_reordered = descending and not ascending
+    if was_reordered:
+        x, y = x[::-1], y[::-1]
+
+    # A gap at or below this is float noise, not resolution: no spectrometer
+    # resolves a picoelectronvolt, so two points this close are the same point.
+    near = np.abs(np.diff(x)) <= DUPLICATE_TOLERANCE_EV
+    if near.any():
+        repeated = np.unique(x[:-1][near])
+        shown = ", ".join(format(v, ".9g") for v in repeated[:5])
+        raise SpectrumError(
+            str(p) + " repeats " + str(repeated.size)
             + " x value(s) (" + shown + "), so y is ambiguous there. "
             "Remove or average the duplicate rows before running."
         )
@@ -143,8 +178,10 @@ def read_spectrum(path: str | Path) -> Spectrum:
 def minmax_normalise(y: np.ndarray) -> np.ndarray:
     """Scale ``y`` onto ``[0, 1]`` by its own minimum and maximum.
 
-    This is the normalisation paper Eq. 1 applies to both spectra before the
-    R-factor is formed.
+    This is the normalisation the baseline applies to both spectra before
+    forming Eq. 1 (work plan section 1.2).  The PDF's Eq. 1 states the ratio of
+    sums itself; that both spectra are min-max normalised first comes from
+    notebook cell 0, which the work plan codifies.
 
     Raises
     ------
@@ -162,4 +199,10 @@ def minmax_normalise(y: np.ndarray) -> np.ndarray:
     return (y - low) / span
 
 
-__all__ = ["Spectrum", "SpectrumError", "minmax_normalise", "read_spectrum"]
+__all__ = [
+    "DUPLICATE_TOLERANCE_EV",
+    "Spectrum",
+    "SpectrumError",
+    "minmax_normalise",
+    "read_spectrum",
+]

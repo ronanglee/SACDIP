@@ -381,8 +381,14 @@ xanes:
 screening:
   criterion: dgf_le_zero             # the only criterion in v1 (PDF §2.1.1)
   sites:
-    include: []                      # optional override, e.g. [PdN4CZ] to reproduce the PDF's 44/14/42 % case
-    exclude: []
+    include: []                      # ADDITIVE override: force these sites into the passing set even though
+                                     # their ΔG_f > 0. e.g. [PdN4CZ] reproduces the PDF's 44/14/42 % case,
+                                     # in which the two sites that pass on their own are still present.
+                                     # It does NOT mean "consider only these" — that reading would turn the
+                                     # published three-site case into a one-site run. Maps to
+                                     # sacdip.xanes.screen.screen(force_pass=...).
+    exclude: []                      # drop these from the passing set even though they pass; applied after
+                                     # include, so a site named in both is excluded
 
 databases:
   xps_clusters: xps_clusters.db

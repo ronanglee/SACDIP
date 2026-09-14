@@ -165,7 +165,7 @@ def select_xps_candidates(
     *,
     metal: str | None = None,
     core_level: str | None = None,
-    include: Sequence[str] | None = None,
+    only: Sequence[str] | None = None,
     exclude: Sequence[str] | None = None,
     **extra: Any,
 ) -> dict[str, dict[str, list[Row]]]:
@@ -180,10 +180,10 @@ def select_xps_candidates(
     core_level:
         Restrict to one core level, e.g. ``1s``.  The input file names it as
         ``N1s``; :func:`split_core_level` turns that into element + level.
-    include:
-        If non-empty, keep only these ``site_id`` values.
+    only:
+        If non-empty, read only these ``site_id`` values.
     exclude:
-        Drop these ``site_id`` values.  Applied after ``include``.
+        Drop these ``site_id`` values.  Applied after ``only``.
     **extra:
         Further kvp filters, e.g. from ``databases.candidate_filter``.
 
@@ -192,8 +192,27 @@ def select_xps_candidates(
     dict
         ``{site_id: {env_label: [Row, ...]}}``, environments sorted by label and
         rows sorted by ``(cluster_index, run_type)``.
+
+    Notes
+    -----
+    ``only`` and ``exclude`` are row filters on the database: they decide which
+    rows are read.  They are **not** the input file's ``screening.sites``
+    keys -- ``include`` there is an *additive* override on the passing set,
+    handled by :func:`sacdip.xanes.screen.screen` under the name ``force_pass``.
+    Wiring the YAML key into ``only`` would turn the published three-site
+    sensitivity case into a one-site run (work plan section 6.2).
     """
-    keep = set(include) if include else None
+    if "include" in extra:
+        raise DatabaseError(
+            "select_xps_candidates has no 'include' argument; it was renamed to"
+            " 'only' so that it cannot be confused with the input file's"
+            " screening.sites.include, which is an additive override on the"
+            " passing set (sacdip.xanes.screen.screen's force_pass). Passing it"
+            " here would otherwise be read as a key-value-pair filter and match"
+            " nothing."
+        )
+
+    keep = set(only) if only else None
     drop = set(exclude) if exclude else set()
 
     grouped: dict[str, dict[str, list[Row]]] = {}

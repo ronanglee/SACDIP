@@ -67,6 +67,8 @@ class RFactorResult:
     ----------
     r_factor:
         Eq. 1.  Dimensionless, smaller is better; zero would be exact.
+        Comparable between candidates only when ``n_masked`` is the same, since
+        a shorter comparison window is an easier one.
     energy_shift_ev:
         The shift added to the calculated energies before interpolation.
     n_points:
@@ -94,6 +96,18 @@ def _as_spectrum(obj: Spectrum | Mapping[str, Sequence[float]]) -> Spectrum:
     ``data`` dict straight through.
     """
     if isinstance(obj, Spectrum):
+        # Sorted here too, not just in the mapping branch: Spectrum is a public
+        # dataclass a caller can build by hand, and _interpolator passes
+        # assume_sorted=True. An unsorted one used to reach scipy and either
+        # raise a bare ValueError that is not an RFactorError, or -- with linear
+        # interpolation -- produce a confident "the ranges do not overlap"
+        # diagnosis blaming the energy shift.
+        if np.any(np.diff(obj.x) < 0.0):
+            order = np.argsort(obj.x, kind="stable")
+            return Spectrum(
+                x=obj.x[order], y=obj.y[order], source=obj.source,
+                was_reordered=True,
+            )
         return obj
     try:
         x = np.asarray(obj["energy_ev"], dtype=float)
@@ -257,14 +271,26 @@ def auto_energy_shift(
 
     The shift is a calibration of the calculated edge onto the measured one.
     The baseline fixed it at a single hand-tuned value chosen so that *the most
-    stable structure* aligns best, and then used that same value for every
-    candidate; ``auto`` reproduces that procedure rather than the number, by
-    minimising the R-factor of whichever spectrum it is given.  The caller is
-    responsible for passing the lowest-Delta G_f candidate -- see
+    stable structure* aligns best -- its own comment on the line says so -- and
+    then used that value for every candidate; ``auto`` reproduces that
+    procedure rather than the number, by minimising the R-factor of whichever
+    spectrum it is given.  The caller is responsible for passing the
+    lowest-Delta G_f candidate -- see
     :func:`sacdip.xanes.screen.resolve_energy_shift`, which does.
 
     Minimising per *candidate* would be wrong: it would let each structure buy
-    agreement with its own shift, and the R-factors would stop being comparable.
+    agreement with its own shift, and the R-factors would stop being
+    comparable.
+
+    The search is constrained to shifts that keep the comparison as wide as it
+    can be.  Without that it has a second way to buy a low R-factor: sliding
+    the calculated spectrum until most of the experimental window falls off its
+    end, leaving a handful of points that happen to agree.  A shift is
+    therefore only admissible if it masks no more experimental points than the
+    best shift in the bracket does, and the R-factor decides between the
+    admissible ones.  For a calculated range that comfortably spans the
+    experiment -- the published case -- nothing is ever masked and the
+    constraint is inert.
 
     Parameters
     ----------
@@ -288,8 +314,8 @@ def auto_energy_shift(
 
     from scipy.optimize import minimize_scalar
 
-    def objective(shift: float) -> float:
-        """R-factor at ``shift``; infinite where the spectra cannot be compared."""
+    def evaluate(shift: float) -> RFactorResult | None:
+        """The R-factor at ``shift``, or ``None`` where it cannot be formed."""
         try:
             with warnings.catch_warnings():
                 # Masking warnings are expected while the search sweeps the
@@ -300,22 +326,44 @@ def auto_energy_shift(
                     calculated,
                     energy_shift_ev=shift,
                     interpolation=interpolation,
-                ).r_factor
+                )
         except RFactorError:
-            return float("inf")
+            return None
 
+    # One coarse sweep to find how wide the comparison can be made at all.
+    # Brent alone cannot discover this: it sees only the objective value.
+    probes = np.linspace(low, high, 81)
+    coverage = [(s, evaluate(float(s))) for s in probes]
+    usable = [(s, r) for s, r in coverage if r is not None]
+    if not usable:
+        raise RFactorError(
+            "no energy shift in [" + format(low, ".2f") + ", "
+            + format(high, ".2f") + "] eV makes the spectra overlap"
+        )
+    fewest_masked = min(r.n_masked for _, r in usable)
+
+    def objective(shift: float) -> float:
+        """R-factor at ``shift``, rejecting shifts that narrow the comparison."""
+        result = evaluate(shift)
+        if result is None or result.n_masked > fewest_masked:
+            return float("inf")
+        return result.r_factor
+
+    best_probe = min(
+        (s for s, r in usable if r.n_masked == fewest_masked),
+        key=lambda s: objective(float(s)),
+    )
     result = minimize_scalar(
         objective,
         bounds=(low, high),
         method="bounded",
         options={"xatol": tolerance_ev},
     )
-    if not np.isfinite(result.fun):
-        raise RFactorError(
-            "no energy shift in [" + format(low, ".2f") + ", "
-            + format(high, ".2f") + "] eV makes the spectra overlap"
-        )
-    return float(result.x)
+    if np.isfinite(result.fun) and result.fun <= objective(float(best_probe)):
+        return float(result.x)
+    # The admissible region is not an interval Brent can stay inside; fall back
+    # to the best point the sweep found rather than returning an excluded one.
+    return float(best_probe)
 
 
 __all__ = [

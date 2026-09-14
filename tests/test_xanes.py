@@ -713,13 +713,44 @@ def test_the_reader_is_header_and_delimiter_tolerant(tmp_path, text):
     assert np.allclose(spectrum.y, [2.0, 3.0])
 
 
-def test_rows_are_sorted_and_the_reordering_is_recorded(tmp_path):
+def test_a_descending_file_is_reversed_and_the_pairing_is_kept(tmp_path):
+    """The usual XPS binding-energy convention. Not a problem, not a warning."""
     path = tmp_path / "s.csv"
-    path.write_text("x y\n3.0 30.0\n1.0 10.0\n2.0 20.0\n")
-    spectrum = read_spectrum(path)
-    assert np.allclose(spectrum.x, [1.0, 2.0, 3.0])
-    assert np.allclose(spectrum.y, [10.0, 20.0, 30.0])
+    path.write_text("x y\n404.0 3.0\n403.0 2.0\n402.0 1.0\n")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        spectrum = read_spectrum(path)
+    assert np.allclose(spectrum.x, [402.0, 403.0, 404.0])
+    assert np.allclose(spectrum.y, [1.0, 2.0, 3.0])
     assert spectrum.was_reordered
+
+
+def test_an_ascending_file_is_not_marked_as_reordered(tmp_path):
+    path = tmp_path / "s.csv"
+    path.write_text("x y\n1.0 10.0\n2.0 20.0\n3.0 30.0\n")
+    assert not read_spectrum(path).was_reordered
+
+
+def test_a_scrambled_file_is_refused_rather_than_sorted(tmp_path):
+    """Work plan section 6.1: reject non-monotonic x.
+
+    Two scans concatenated is the common case, and sorting them together
+    interleaves them into a comb that looks like a spectrum and is not -- a
+    failure no later stage can detect.  This is the one place it can be caught.
+    """
+    path = tmp_path / "s.csv"
+    path.write_text(
+        "x y\n1.0 1.0\n2.0 2.0\n3.0 3.0\n1.5 99.0\n2.5 99.0\n"
+    )
+    with pytest.raises(SpectrumError, match="not monotonic"):
+        read_spectrum(path)
+
+
+def test_the_non_monotonic_error_says_where_it_turns(tmp_path):
+    path = tmp_path / "s.csv"
+    path.write_text("x y\n1.0 1.0\n2.0 2.0\n3.0 3.0\n1.5 99.0\n")
+    with pytest.raises(SpectrumError, match=r"first reversing at row 3"):
+        read_spectrum(path)
 
 
 def test_a_duplicated_x_is_refused(tmp_path):
@@ -728,6 +759,28 @@ def test_a_duplicated_x_is_refused(tmp_path):
     path.write_text("x y\n1.0 10.0\n1.0 11.0\n2.0 20.0\n")
     with pytest.raises(SpectrumError, match="repeats"):
         read_spectrum(path)
+
+
+def test_an_x_duplicated_only_in_the_last_digits_is_refused(tmp_path):
+    """A round-trip through text can leave two copies of a point not equal.
+
+    Phase 4 fits on the XPS abscissa, where a near-duplicate is a singular
+    design matrix rather than a harmless extra evaluation point.
+    """
+    path = tmp_path / "s.csv"
+    path.write_text("x y\n1.0 10.0\n1.0000000000000002 11.0\n2.0 20.0\n")
+    with pytest.raises(SpectrumError, match="repeats"):
+        read_spectrum(path)
+
+
+def test_a_dense_but_genuine_grid_is_accepted(tmp_path):
+    """The duplicate tolerance must not reject real high-resolution data."""
+    path = tmp_path / "s.csv"
+    rows = "\n".join(
+        f"{1.0 + i * 1e-6} {i}" for i in range(50)
+    )
+    path.write_text("x y\n" + rows + "\n")
+    assert len(read_spectrum(path)) == 50
 
 
 def test_a_missing_file_is_refused(tmp_path):
@@ -780,3 +833,78 @@ def test_the_published_run_is_warning_free(experimental, spectra):
         rfactor.r_factors(
             experimental, spectra, energy_shift_ev=PUBLISHED_SHIFT_EV
         )
+
+
+# --------------------------------------------------------------------------
+# The auto shift must not buy agreement by comparing fewer points (QA, P3)
+# --------------------------------------------------------------------------
+
+
+def test_auto_shift_does_not_slide_the_spectrum_off_the_window(
+    experimental, spectra
+):
+    """A short calculated range must not be rescued by masking the experiment.
+
+    Left unconstrained, the search has a second way to lower the R-factor:
+    slide the calculated spectrum until most of the experimental window falls
+    off its end, leaving a few points that happen to agree.  The shift is
+    therefore admissible only if it masks no more points than the best shift in
+    the bracket does.
+    """
+    energy = np.asarray(spectra["PdN4C10"]["energy_ev"])
+    mu = np.asarray(spectra["PdN4C10"]["mu"])
+    window = (energy >= -8.0) & (energy <= 15.0)
+    short = {"energy_ev": energy[window], "mu": mu[window]}
+
+    shift = rfactor.auto_energy_shift(experimental, short)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        chosen = rfactor.r_factor(experimental, short, energy_shift_ev=shift)
+        # The unconstrained optimum for this truncated spectrum sits far to the
+        # right and masks well over half the window; the constrained one must
+        # not.
+        greedy = rfactor.r_factor(experimental, short, energy_shift_ev=10.1)
+    assert chosen.n_masked <= greedy.n_masked
+    assert chosen.n_points > len(experimental) // 2
+
+
+def test_the_masking_constraint_is_inert_for_the_published_case(
+    experimental, spectra
+):
+    """Nothing is ever masked over the whole bracket, so the answer is unmoved."""
+    shift = rfactor.auto_energy_shift(experimental, spectra["PdN4C10"])
+    assert shift == pytest.approx(7.62, abs=0.05)
+    assert rfactor.r_factor(
+        experimental, spectra["PdN4C10"], energy_shift_ev=shift
+    ).n_masked == 0
+
+
+def test_an_unsorted_spectrum_object_is_handled_like_a_db_mapping(
+    experimental, spectra
+):
+    """``Spectrum`` is public, so a caller can hand one over out of order.
+
+    It used to reach scipy and either raise a bare ValueError that is not an
+    RFactorError, or -- with linear interpolation -- produce a confident
+    "the ranges do not overlap" diagnosis blaming the energy shift.
+    """
+    data = spectra["PdN4C10"]
+    x = np.asarray(data["energy_ev"])
+    y = np.asarray(data["mu"])
+    shuffled = np.argsort(np.sin(np.arange(x.size, dtype=float)))
+    jumbled = Spectrum(x=x[shuffled], y=y[shuffled])
+
+    expected = rfactor.r_factor(
+        experimental, data, energy_shift_ev=PUBLISHED_SHIFT_EV
+    ).r_factor
+    for kind in ("cubic", "linear"):
+        got = rfactor.r_factor(
+            experimental, jumbled,
+            energy_shift_ev=PUBLISHED_SHIFT_EV, interpolation=kind,
+        )
+        reference = rfactor.r_factor(
+            experimental, data,
+            energy_shift_ev=PUBLISHED_SHIFT_EV, interpolation=kind,
+        )
+        assert got.r_factor == pytest.approx(reference.r_factor, rel=1e-12), kind
+    assert expected > 0.0
