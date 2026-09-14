@@ -4,46 +4,17 @@ Work plan section 8 lists five; this file tracks their live status plus what the
 Phase 1 build and its QA review turned up. Items marked **blocking** stop a named
 phase from reproducing a published number.
 
-Two of them need a decision from you rather than a file:
+One of them still needs a decision from you rather than a file:
 
-- **A** — the graphene reference energy (two numbers would do), for Phase 2.
 - **B** — seven of the nine Table 3 R-factors do not reproduce from the raw data,
   and the published ordering of the top two is inverted, for Phase 3.
+
+**A is closed.** The graphene reference is in `performance.db` and all nine
+Table 3 formation energies reproduce; see "Closed" below.
 
 ---
 
 ## Blocking
-
-### A. The graphene sheet reference OUTCAR — blocks Phase 2
-
-Every formation energy in PDF Table 3 is measured against a graphene sheet:
-
-```
-ΔG_f = E(site) − μ_C·ΔN_C − μ_N·N_N − μ_Pd·N_Pd − μ_H·ΔN_H − E(graphene)
-```
-
-with `μ_C = E(graphene) / N_C(graphene)`. The baseline notebook read it from
-
-```
-/home/energy/projects/heih/tipapa/M_N4_X/carbon_sheet/grephene/OUTCAR.opt
-```
-
-That project directory is **not reachable from this machine**. `Z:` maps
-`/home/energy/rogle`, and a recursive search of `Z:` for `carbon_sheet` /
-`gre?hene` found nothing; `Y:` is a different user's tree and does not hold it
-either.
-
-Without it Phase 2 can compute μ_N, μ_H and the Boltzmann populations, but not
-ΔG_f, so the Table 3 acceptance rows cannot be asserted.
-
-**What is needed:** either the OUTCAR itself, or `E(graphene)` together with
-`N_C(graphene)` — two numbers are enough, since only the total energy and the
-carbon count enter. Add it to `scripts/pd_paper_perf_manifest.yaml`, where a
-commented-out entry is waiting, and rebuild `performance.db`.
-
-The test `test_the_graphene_reference_is_still_missing` in
-`tests/test_db_pd_paper.py` documents the gap and is written to **fail once the
-row exists**, as a reminder to delete it and add the Table 3 assertions.
 
 ### B. PDF Table 3 R-factors are not reproducible from the raw data — blocks Phase 3
 
@@ -98,10 +69,22 @@ updating, and so does the paper's table).
 
 ### C. ORR adsorbate OUTCARs — blocks Phase 6 (work plan question 2)
 
-`performance.db` currently holds only `clean` rows. Phase 6 needs `OOH`, `O` and
+`performance.db` holds only `clean` site rows. Phase 6 needs `OOH`, `O` and
 `OH` (vacuum and implicit) for the sites that pass screening, plus an `H2O`
-reference for the computational hydrogen electrode. The work plan says they are
-somewhere under `Z:/asm_orr_rxn/paper1_pt_pd/pd/`.
+reference for the computational hydrogen electrode. The work plan says the
+adsorbate runs are somewhere under `asm_orr_rxn/paper1_pt_pd/pd/`.
+
+**The H2O reference has been found**, in the same project tree as the graphene
+sheet: `molecule/H2O/OUTCAR` under the `--reference-root` used for the build,
+E = -12.839671 eV, BEEF-vdW, ENCUT 600 eV, with an `OUTCAR.vib` beside it.
+
+It is **not** written as a row yet, on purpose. The other three gas references
+carry `zpe_ev` and `h0_ev` from the baseline, and the baseline has no NIST table
+for H2O (`thermo_data.py` defines H2, N2 and NH3 only); the computational
+hydrogen electrode also fixes H2O at a chosen pressure, 0.035 bar in the usual
+convention. Writing the row now would bake in a convention that no published
+number in this paper can check — the same failure mode as the `ts_ev: 0.0` that
+QA caught in Phase 1. **What is needed:** which convention Phase 6 should use.
 
 Phases 1–5 are unaffected: identification and stability need none of this.
 
@@ -189,6 +172,7 @@ QA suggests one extra line in the **Phase 6 QA gate** of work plan section 7:
 | # | Question | Status |
 |---|---|---|
 | 1 | Licence for PyPI | MIT, per the work plan default. Change before release if you want otherwise. |
+| A | The graphene sheet reference energy | **Done.** Its OUTCAR became reachable once the build moved onto the Linux host itself; the earlier Windows `Z:` mount exposed only `/home/energy/rogle`, and the sheet lives in another group's project tree. 64 C atoms, E = -503.75023643 eV, so mu_C = -7.87109744 eV. All nine Table 3 formation energies now reproduce. |
 | 3 | Strip `source_path` to relative in shipped databases | **Done.** Every row in all three shipped databases has a relative path; `test_every_source_path_is_relative` enforces it. |
 | 4 | Ship 7.8 eV XANES shift or `auto` | Phase 3. Plan stands: ship 7.8 in the example, implement `auto` too. |
 | 5 | Sensitivity scope in v1 | Phase 4. Coherent ±δ and σ ±10 % only, per the default. |

@@ -950,6 +950,7 @@ def build_performance(
     corr_temperature_k: float | None = None,
     append: bool = False,
     path_root: Path | None = None,
+    reference_root: Path | None = None,
 ) -> int:
     """Write ``performance.db`` rows from a manifest (work plan section 5.3).
 
@@ -967,6 +968,13 @@ def build_performance(
 
     base = Path(root) if root is not None else Path(manifest_path).parent
     rel_to = Path(path_root) if path_root is not None else base
+    # Shared references need not live under --root: the sites come from one
+    # group's backups and the graphene sheet from another's project tree.  When
+    # --reference-root is given, reference paths resolve against it and their
+    # source_path is recorded relative to it, so the manifest itself never has
+    # to name a machine (work plan section 2).
+    ref_base = Path(reference_root) if reference_root is not None else base
+    ref_rel_to = Path(reference_root) if reference_root is not None else rel_to
     default_temp = (
         corr_temperature_k
         if corr_temperature_k is not None
@@ -977,12 +985,23 @@ def build_performance(
     written = 0
 
     for entry in _manifest_entries(manifest):
-        kvp, atoms, data = _performance_row(entry, base, rel_to, default_temp, read)
+        is_reference = entry.pop(_REFERENCE_FLAG, False)
+        entry_base = ref_base if is_reference else base
+        entry_rel_to = ref_rel_to if is_reference else rel_to
+        kvp, atoms, data = _performance_row(
+            entry, entry_base, entry_rel_to, default_temp, read
+        )
         _write(db, atoms, "performance", kvp, data)
         written += 1
 
     print("perf: wrote " + str(written) + " row(s) to " + str(out))
     return written
+
+
+#: Private marker set on flattened reference entries so that ``build_performance``
+#: can resolve their paths against --reference-root.  Stripped before the entry
+#: reaches ``_performance_row``, so it never becomes a database column.
+_REFERENCE_FLAG = "_is_reference"
 
 
 def _manifest_entries(manifest: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
@@ -1005,6 +1024,7 @@ def _manifest_entries(manifest: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
         merged.update(entry)
         merged["site_id"] = schema.REFERENCE_SITE_ID
         merged.setdefault("solvation", "vacuum")
+        merged[_REFERENCE_FLAG] = True
         yield merged
 
 
@@ -1057,6 +1077,13 @@ def _performance_row(
         raise ParseError(
             site_id + "/" + adsorbate + ": manifest entry has neither 'outcar' nor "
             "'energy_ev'"
+        )
+
+    if not schema.is_relative_source_path(source):
+        raise ParseError(
+            site_id + "/" + adsorbate + ": source_path " + repr(source) + " is not "
+            "relative; a shipped database must not carry the build machine's "
+            "directory layout (work plan section 8, question 3)"
         )
 
     lsol = incar_extra.pop("lsol", None)
@@ -1378,6 +1405,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_perf.add_argument("--corr-temperature-k", type=float, default=None)
     p_perf.add_argument("--append", action="store_true")
     p_perf.add_argument("--path-root", default=None)
+    p_perf.add_argument(
+        "--reference-root",
+        default=None,
+        help="base for the paths of shared reference calculations, when they "
+        "live outside --root (e.g. the graphene sheet)",
+    )
 
     p_sites = sub.add_parser("sites", help="build xps and xanes for a whole paper")
     p_sites.add_argument("--sites", required=True, help="YAML site description")
@@ -1434,6 +1467,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 corr_temperature_k=args.corr_temperature_k,
                 append=args.append,
                 path_root=Path(args.path_root) if args.path_root else None,
+                reference_root=(
+                    Path(args.reference_root) if args.reference_root else None
+                ),
             )
         elif args.command == "sites":
             build_sites(Path(args.sites), Path(args.root), Path(args.out_dir))

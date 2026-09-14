@@ -13,6 +13,8 @@ deliberately not imported from the package.
 
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 import pytest
 
@@ -39,6 +41,45 @@ TABLE_4_EB_VBM = {
     ("PdN4C10+1N", "3_n_1s"): 399.272,
     ("PdN4C10+1N", "5_n_1s"): 401.575,
 }
+
+#: Formation energy per site in eV at 900 C, PDF Table 3.  The two C10 entries
+#: are the unrounded reproduction values (the PDF gives -4.23 / -4.20).
+TABLE_3_DG_F = {
+    "PdN4C10": -4.235,
+    "PdN4C10+1N": -4.201,
+    "PdN4CA+1N": 2.97,
+    "PdN4CZ+1N": 3.03,
+    "Pd4N3C10": 3.15,
+    "PdN4CA": 3.30,
+    "PdN4CZ": 3.45,
+    "PdN4C12": 4.20,
+    "PdN4C8": 11.38,
+}
+
+#: Work plan section 6.2: the N and H chemical potentials at the synthesis
+#: conditions of the paper (n = 2.6, 900 C).  Phase 2 derives these from the
+#: NIST tables; Phase 1 takes them as given so that this file tests extraction
+#: and nothing else.
+MU_N_900C = -5.6707
+MU_H_900C = -4.3144
+
+#: The reference rows that are gas molecules, and so must carry what
+#: ``IdealGasThermo`` needs.  Named explicitly rather than derived as "every
+#: reference that is not Pd_ref": the graphene sheet is a condensed-phase
+#: reservoir with no rotational or translational partition function, and a
+#: negative filter would have quietly demanded a symmetry number of it.
+GAS_REFERENCES = ("H2", "N2", "NH3")
+
+
+def _graphene_row(perf):
+    """The single ``_ref``/``graphene`` row of ``performance.db``."""
+    rows = [
+        r
+        for r in query.read_rows(perf, with_atoms=True, with_data=False)
+        if r.site_id == schema.REFERENCE_SITE_ID and str(r["adsorbate"]) == "graphene"
+    ]
+    assert len(rows) == 1, "expected exactly one graphene reference row"
+    return rows[0]
 
 
 @pytest.fixture(scope="module")
@@ -529,7 +570,7 @@ def test_the_reference_rows_carry_the_chemical_potentials(dbs):
         for r in query.read_rows(perf)
         if r.site_id == schema.REFERENCE_SITE_ID
     }
-    assert sorted(references) == ["H2", "N2", "NH3", "Pd_ref"]
+    assert sorted(references) == ["H2", "N2", "NH3", "Pd_ref", "graphene"]
     assert float(references["Pd_ref"]["energy_ev"]) == pytest.approx(-1.96)
     assert float(references["H2"]["energy_ev"]) == pytest.approx(-7.178)
     assert float(references["N2"]["energy_ev"]) == pytest.approx(-13.935)
@@ -564,7 +605,9 @@ def test_gas_references_have_no_cached_free_energy_correction(dbs):
     """
     _, _, perf = dbs
     for row in query.read_rows(perf, with_data=False):
-        if row.site_id != schema.REFERENCE_SITE_ID or str(row["adsorbate"]) == "Pd_ref":
+        if row.site_id != schema.REFERENCE_SITE_ID:
+            continue
+        if str(row["adsorbate"]) not in GAS_REFERENCES:
             continue
         assert "dg_corr_ev" not in row.kvp, str(row["adsorbate"])
         assert schema.dg_corr(row.kvp) is None
@@ -586,7 +629,9 @@ def test_gas_references_carry_what_ideal_gas_thermochemistry_needs(dbs):
     """Section 4.3: geometry, symmetry number and spin, so G(T) is evaluable."""
     _, _, perf = dbs
     for row in query.read_rows(perf, with_atoms=True):
-        if row.site_id != schema.REFERENCE_SITE_ID or str(row["adsorbate"]) == "Pd_ref":
+        if row.site_id != schema.REFERENCE_SITE_ID:
+            continue
+        if str(row["adsorbate"]) not in GAS_REFERENCES:
             continue
         assert str(row["geometry"]) in ("linear", "nonlinear")
         assert int(row["symmetry_number"]) >= 1
@@ -609,24 +654,85 @@ def test_gas_reference_symmetry_numbers(dbs, species, geometry, symmetry):
     assert int(row["symmetry_number"]) == symmetry
 
 
-def test_the_graphene_reference_is_still_missing(dbs):
-    """Phase 2 cannot reproduce PDF Table 3 until this row exists.
+def test_the_graphene_reference_is_present(dbs):
+    """The carbon reservoir every formation energy is measured against.
 
-    Every formation energy is measured against the graphene sheet and the
-    per-carbon chemical potential derived from it.  The baseline read that
-    OUTCAR from a project directory that is not reachable from this machine;
-    it is an open question for Ronan, recorded in ``docs/open_questions.md``.
+    PDF Table 3 prices carbon twice over against the pristine sheet: once
+    through ``mu_C = E(graphene) / N_C(graphene)``, and once as the
+    ``E(graphene)`` subtracted at the end.  Both need the total energy and the
+    carbon count, so both are asserted here.
 
-    This test documents the gap and will fail -- deliberately, as a reminder to
-    delete it -- once the row is added.
+    The row carries no thermal terms on purpose -- the baseline uses the bare
+    DFT total energy as the reservoir -- and its ``source_path`` must stay
+    relative even though the sheet lives outside the build ``--root``.
     """
     _, _, perf = dbs
-    references = {
-        str(r["adsorbate"])
-        for r in query.read_rows(perf, with_data=False)
-        if r.site_id == schema.REFERENCE_SITE_ID
-    }
-    assert "graphene" not in references
+    row = _graphene_row(perf)
+
+    assert float(row["energy_ev"]) == pytest.approx(-503.75023643, abs=1e-6)
+    assert Counter(row.atoms.get_chemical_symbols())["C"] == 64
+    assert str(row["functional"]) == "BEEF-vdW"
+    assert float(row["encut_ev"]) == pytest.approx(600.0)
+
+    assert schema.is_relative_source_path(str(row["source_path"]))
+    assert str(row["source_path"]) == "carbon_sheet/grephene/OUTCAR.opt"
+
+    for key in ("zpe_ev", "cp_ev", "ts_ev", "dg_corr_ev"):
+        assert key not in row.kvp
+
+
+def test_table_3_formation_energies(dbs):
+    """PDF Table 3 reproduces from the shipped database alone.
+
+    This is the Phase 1 claim -- that the *extracted* energies are right -- and
+    not Phase 2's ``thermo/formation.py``, so the arithmetic is the minimal
+    inline version and mu_N / mu_H enter as the work plan section 6.2 constants
+    rather than being derived from the NIST tables.  Phase 2 asserts the same
+    numbers again, deriving those two.
+    """
+    _, _, perf = dbs
+    rows = query.read_rows(perf, with_atoms=True, with_data=False)
+
+    graphene = _graphene_row(perf)
+    e_graphene = float(graphene["energy_ev"])
+    n_c_graphene = Counter(graphene.atoms.get_chemical_symbols())["C"]
+    mu_c = e_graphene / n_c_graphene
+    mu_pd = float(
+        next(
+            r
+            for r in rows
+            if r.site_id == schema.REFERENCE_SITE_ID and str(r["adsorbate"]) == "Pd_ref"
+        )["energy_ev"]
+    )
+
+    computed = {}
+    for row in rows:
+        if row.site_id == schema.REFERENCE_SITE_ID or str(row["solvation"]) != "vacuum":
+            continue
+        count = Counter(row.atoms.get_chemical_symbols())
+        energy = float(row["energy_ev"])
+        energy -= mu_c * (count["C"] - n_c_graphene)
+        energy -= MU_N_900C * count.get("N", 0)
+        energy -= mu_pd * count.get("Pd", 0)
+        energy -= MU_H_900C * count.get("H", 0)
+        computed[row.site_id] = energy - e_graphene
+
+    assert set(computed) == set(NINE_SITES)
+    for site_id, expected in TABLE_3_DG_F.items():
+        tolerance = 0.005 if site_id in ("PdN4C10", "PdN4C10+1N") else 0.02
+        assert computed[site_id] == pytest.approx(expected, abs=tolerance), site_id
+
+
+def test_only_the_two_published_sites_pass_the_formation_screen(dbs):
+    """PDF Table 3 caption: the screen is dG_f <= 0, and two sites survive."""
+    _, _, perf = dbs
+    assert {s for s, v in TABLE_3_DG_F.items() if v <= 0} == {"PdN4C10", "PdN4C10+1N"}
+
+    # and the ordering of section 3.1: C10 sites < edge/zigzag < C12 < C8
+    ordered = [s for s, _ in sorted(TABLE_3_DG_F.items(), key=lambda kv: kv[1])]
+    assert ordered[:2] == ["PdN4C10", "PdN4C10+1N"]
+    assert ordered.index("PdN4C12") < ordered.index("PdN4C8")
+    assert ordered[-1] == "PdN4C8"
 
 
 def test_no_site_has_orr_adsorbate_rows_yet(dbs):

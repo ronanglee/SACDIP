@@ -3,9 +3,11 @@
 #
 #   python scripts/build_dbs.py perf \
 #       --manifest scripts/pd_paper_perf_manifest.yaml \
-#       --root <e_mnxc/Pd/backups> --out performance.db
+#       --root <e_mnxc/Pd/backups> --reference-root <M_N4_X> \
+#       --out performance.db
 #
-# Paths are relative to --root so that nothing here names a machine.
+# Site paths are relative to --root and shared-reference paths to
+# --reference-root, so that nothing here names a machine.
 #
 # STATUS
 #   * All nine site rows have a vacuum energy.  Six also have an implicit-solvent
@@ -14,10 +16,14 @@
 #   * The gas references are the values the baseline analysis used; they are
 #     recorded here, not in package code, because work plan rule 9.1 forbids a
 #     reference energy anywhere in the package.
-#   * TWO REFERENCES ARE STILL MISSING and are marked TODO below: the graphene
-#     sheet (needed for every formation energy, Phase 2) and H2O (needed for the
-#     computational hydrogen electrode, Phase 6).  Neither file is reachable
-#     from this machine; see docs/open_questions.md.
+#   * The graphene sheet reference is present.  Its OUTCAR became reachable when
+#     the build moved onto the Linux host itself (it sits in another group's
+#     project tree, which the earlier Windows `Z:` mount did not expose), and all
+#     nine Table 3 formation energies reproduce from it -- see
+#     tests/test_db_pd_paper.py::test_table_3_formation_energies.
+#   * ONE REFERENCE IS STILL DELIBERATELY ABSENT: H2O, needed for the
+#     computational hydrogen electrode in Phase 6.  The file has been found and
+#     its energy verified; the reason it is not a row yet is in the TODO below.
 #   * The ORR adsorbate rows (OOH*, O*, OH*) are open question 2 and are not
 #     here yet; Phase 6 waits on them.
 
@@ -111,12 +117,41 @@ references:
     symmetry_number: 3
     spin: 0.0
 
-  # TODO(open question, docs/open_questions.md): the graphene sheet reference.
-  # Every formation energy in the paper is measured against it and against the
-  # per-carbon chemical potential derived from it, so Phase 2 cannot reproduce
-  # Table 3 without it.  The baseline read it from a project directory that is
-  # not mounted here.  Uncomment and point at the OUTCAR once it is available:
+  # The graphene sheet.  Every formation energy in the paper is measured against
+  # it twice over: as the E(graphene) subtracted at the end, and through the
+  # per-carbon chemical potential mu_C = E(graphene) / N_C(graphene) that prices
+  # the carbon added or removed relative to the pristine sheet.
   #
-  # - {adsorbate: graphene, formula: C, outcar: <path to carbon_sheet OUTCAR.opt>}
+  # 64 C atoms, E = -503.75023643 eV, so mu_C = -7.87109744 eV.  BEEF-vdW
+  # (INCAR.opt: GGA = bf), ENCUT 600 eV, the same settings as the site rows.
   #
-  # TODO(open question 2): H2O, and the OOH*/O*/OH* adsorbate rows, for Phase 6.
+  # It is NOT under --root: the sheet lives in another group's project tree
+  # while the sites come from the e_mnxc backups.  Its path is therefore given
+  # relative to --reference-root, which the operator supplies on the command
+  # line, so that this file never names a machine (work plan section 2).
+  #
+  # No thermal terms, deliberately: the baseline uses the bare DFT total energy
+  # of the sheet as the carbon reservoir (notebook cell 2, get_synthesis_energy),
+  # and adding a correction here that the published Table 3 does not contain
+  # would move every formation energy.
+  - adsorbate: graphene
+    metal: none
+    solvation: vacuum
+    outcar: carbon_sheet/grephene/OUTCAR.opt
+
+  # TODO(open question C, docs/open_questions.md): H2O and the OOH*/O*/OH*
+  # adsorbate rows, for Phase 6.
+  #
+  # The H2O reference has been located and its energy verified: it is
+  # molecule/H2O/OUTCAR under the same --reference-root as the sheet above,
+  # E = -12.839671 eV, BEEF-vdW (GGA = bf), ENCUT 600 eV, with an OUTCAR.vib
+  # alongside it.
+  #
+  # It is NOT activated here on purpose.  The three gas references above carry
+  # zpe_ev and h0_ev taken from the baseline, which has no NIST table for H2O
+  # (thermo_data.py defines H2, N2 and NH3 only), and the computational hydrogen
+  # electrode fixes the H2O reference at a chosen pressure -- 0.035 bar in the
+  # usual Norskov convention.  Writing a row now would bake in a convention that
+  # no published number in this paper can check, which is the failure mode the
+  # Phase 1 review caught with `ts_ev: 0.0`.  Phase 6 activates it once the
+  # convention is settled.
