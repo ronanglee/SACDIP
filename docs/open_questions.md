@@ -100,9 +100,18 @@ Nothing about the paper's conclusion moves: screening is on Delta-G_f <= 0 and t
 R-factor is reported, never a filter (PDF section 2.1.1). The set that passes is
 {PdN4C10, PdN4C10+1N} either way.
 
-**Still to do in Phase 3:** `experiments/wang_exp_vals.csv` is not in the
-repository yet; it ships with `examples/pdnc/` per work plan section 4.4, and the
-R-factor tests depend on it.
+**Closed in Phase 3 (2026-09-14):** `wang_exp_vals.csv` is now shipped at
+`examples/pdnc/wang_exp_vals.csv` (74 points, 0.238-39.931 eV relative to the
+edge), and all nine R-factors reproduce from it and the shipped
+`xanes_periodic.db`. The tests read the shipped copy rather than a second one
+under `tests/data/`, so the file a user runs against is the file that is tested.
+
+Phase 3 carries the ruling into the package: `xanes/screen.py`'s module
+docstring records that the shipped R-factors are recomputed and differ from
+Table 3, and `tests/test_xanes.py` asserts the notebook values at the 5 %
+tolerance of section 6.2 *and* the exact db-side values at 1e-6, so neither the
+reader nor the interpolation can drift unnoticed. The report writer of Phase 5
+must surface the discrepancy; that is still to do.
 
 ---
 

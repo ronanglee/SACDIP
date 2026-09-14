@@ -20,6 +20,17 @@ def data_dir() -> Path:
 
 
 @pytest.fixture(scope="session")
+def examples_dir() -> Path:
+    """The shipped ``examples/pdnc/`` directory.
+
+    The experimental spectra are read from here rather than copied into
+    ``tests/data/``: they are the files a user actually runs against, and a
+    second copy could drift from the shipped one without any test noticing.
+    """
+    return REPO_ROOT / "examples" / "pdnc"
+
+
+@pytest.fixture(scope="session")
 def build_dbs():
     """Import ``scripts/build_dbs.py`` as a module.
 
