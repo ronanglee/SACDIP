@@ -82,6 +82,14 @@ def _table(rows: Sequence[tuple[float, float, float, float]]) -> tuple[NistPoint
 #: NIST-JANAF gas-phase thermochemistry, verbatim from the baseline
 #: ``thermo_data.py`` (paper reference 29).  Columns: T/K, Cp/(J/mol/K),
 #: S/(J/mol/K), [H(T)-H(T_ref)]/(kJ/mol).
+#:
+#: The first row of H2 and NH3 carries the standard temperature rounded to a
+#: whole kelvin, as the baseline wrote it.  Kept verbatim rather than
+#: "corrected" to the exact value in :mod:`sacdip.constants`: at the synthesis
+#: temperature that row is hundreds of kelvin away and the interpolation is
+#: linear, so the fraction changes nothing, while editing a tabulated value
+#: would break the guarantee that these are the numbers the published analysis
+#: used.
 NIST_TABLES: Mapping[str, tuple[NistPoint, ...]] = {
     "H2": _table(
         [

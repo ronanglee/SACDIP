@@ -236,10 +236,14 @@ def test_no_thermo_module_hard_codes_a_chemical_potential():
     """The baseline's ``MU_PD = -1.96`` must not have travelled into the package.
 
     Work plan section 9 rule 1.  The scan walks the parsed syntax tree rather
-    than the text, so the docstrings may name the published values -- and
-    should -- while the executable code may not contain them as literals.  The
-    NIST tables are exempt: they are properties of the molecules, not of this
-    sample, and they live in ``nist`` for exactly that reason.
+    than the text, so it constrains the executable code only.  The prose is
+    constrained separately and more bluntly by
+    ``test_hygiene.py::test_no_sample_specific_literals_anywhere_in_src``,
+    which is a line scan that does not exempt docstrings -- so in practice the
+    modules cite the paper by equation and table number and leave the values to
+    the tests.  The NIST tables are exempt from both: they are properties of
+    the molecules, not of this sample, and they live in ``nist`` for exactly
+    that reason.
     """
     import ast
     import inspect
@@ -522,9 +526,15 @@ def test_every_site_is_returned_and_the_reference_row_is_not(perf, potentials):
     assert all(e.solvation == "vacuum" for e in energies.values())
 
 
-def test_include_and_exclude_narrow_the_set(perf, potentials):
+def test_only_and_exclude_narrow_the_set(perf, potentials):
+    """These are row filters on the database, not the input file's override.
+
+    The YAML ``screening.sites.include`` is additive and lives in
+    ``sacdip.xanes.screen``; wiring it into ``only`` would turn the published
+    three-site sensitivity case into a one-site run.
+    """
     only = formation.formation_energies(
-        perf, potentials, include=["PdN4C10", "PdN4CZ"]
+        perf, potentials, only=["PdN4C10", "PdN4CZ"]
     )
     assert sorted(only) == ["PdN4C10", "PdN4CZ"]
     without = formation.formation_energies(perf, potentials, exclude=["PdN4C8"])
@@ -633,3 +643,160 @@ def test_a_site_without_a_stored_structure_is_refused(tmp_path, potentials):
     # An empty cell has no atoms at all: every composition term is zero, so the
     # result is E - E(graphene) + N_C * mu_C, which is exactly what Eq. 2 says.
     assert energies["PdEmpty"].composition == {}
+
+
+# --------------------------------------------------------------------------
+# Added by QA (Phase 2 review): the screening threshold itself
+# --------------------------------------------------------------------------
+
+
+def _synthetic(site_id: str, dg_f_ev: float) -> formation.FormationEnergy:
+    """A FormationEnergy carrying nothing but a Delta G_f, for threshold tests."""
+    return formation.FormationEnergy(
+        site_id=site_id,
+        dg_f_ev=dg_f_ev,
+        composition={},
+        solvation="vacuum",
+        energy_ev=0.0,
+    )
+
+
+def test_the_screen_threshold_is_exactly_zero_and_inclusive():
+    """PDF section 2.1.1: keep a site iff Delta G_f <= 0 eV.
+
+    The nine Pd sites are all far from the threshold (-4.2 eV or > +2.9 eV), so
+    the acceptance test above cannot tell ``<= 0`` from ``< -1``.  This pins the
+    boundary itself, which is the published criterion.
+    """
+    assert _synthetic("Zero", 0.0).passes_screen
+    assert _synthetic("Mild", -0.05).passes_screen
+    assert _synthetic("Tiny", -1e-15).passes_screen
+    assert not _synthetic("JustAbove", 1e-15).passes_screen
+
+
+def test_passing_sites_uses_the_same_inclusive_threshold():
+    """``passing_sites`` keeps the zero-energy site and orders by Delta G_f."""
+    energies = {
+        e.site_id: e
+        for e in (
+            _synthetic("Zero", 0.0),
+            _synthetic("Mild", -0.05),
+            _synthetic("JustAbove", 1e-15),
+            _synthetic("Unstable", 3.0),
+        )
+    }
+    assert formation.passing_sites(energies) == ["Mild", "Zero"]
+
+
+# --------------------------------------------------------------------------
+# Solvation: which _ref rows the potentials came from (QA finding, Phase 2)
+# --------------------------------------------------------------------------
+
+
+def test_the_potentials_record_which_solvation_they_came_from(potentials):
+    assert potentials.reference_solvation == "vacuum"
+
+
+def test_asking_for_implicit_references_warns_and_falls_back(perf):
+    """The shipped database has vacuum references only.
+
+    A solvated Delta G_f is then solvated site energies against vacuum
+    references, which is a mixture.  It must not happen silently: Phase 6's
+    gate asks that all terms be solvated or that the deviation be documented.
+    """
+    with pytest.warns(RuntimeWarning, match="mixes two treatments"):
+        potentials = formation.chemical_potentials(
+            perf, metal="Pd", nh3_richness_n=NH3_RICHNESS_N,
+            synthesis_temperature_c=SYNTHESIS_T_C, solvation="implicit",
+        )
+    assert potentials.reference_solvation == "vacuum"
+
+
+def test_the_vacuum_path_does_not_warn(perf):
+    """The published case asks for nothing unusual and must stay quiet."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        formation.chemical_potentials(
+            perf, metal="Pd", nh3_richness_n=NH3_RICHNESS_N,
+            synthesis_temperature_c=SYNTHESIS_T_C,
+        )
+
+
+# --------------------------------------------------------------------------
+# Reference rows that are present but incomplete (QA finding, Phase 2)
+# --------------------------------------------------------------------------
+
+
+def _reference_db(tmp_path, drop_key=None, corr_temperature_k=None):
+    """A minimal performance.db with the five reference rows and one site."""
+    from ase import Atoms
+    from ase.db import connect
+
+    gases = {
+        "H2": dict(energy_ev=-7.178, zpe_ev=0.27, cp_ev=0.09),
+        "N2": dict(energy_ev=-13.935, zpe_ev=0.14, cp_ev=0.09),
+        "NH3": dict(energy_ev=-18.461, zpe_ev=0.89, cp_ev=0.11),
+    }
+    path = tmp_path / "refs.db"
+    db = connect(str(path))
+    common = dict(
+        site_id="_ref", solvation="vacuum", functional="BEEF-vdW",
+        program="VASP",
+    )
+    for species, kvp in gases.items():
+        row = dict(common, metal="none", adsorbate=species,
+                   source_path="manifest:" + species, **kvp)
+        if drop_key and species == "H2":
+            row.pop(drop_key)
+        if corr_temperature_k is not None:
+            row["corr_temperature_k"] = corr_temperature_k
+        db.write(Atoms(species), **row)
+    db.write(
+        Atoms("C" * 64, positions=[(i, 0, 0) for i in range(64)]),
+        **dict(common, metal="none", adsorbate="graphene",
+               energy_ev=-503.75023643, source_path="manifest:graphene"),
+    )
+    db.write(
+        Atoms("Pd"),
+        **dict(common, metal="Pd", adsorbate="Pd_ref", energy_ev=-1.96,
+               source_path="manifest:Pd_ref"),
+    )
+    return path
+
+
+def test_a_gas_reference_missing_zpe_names_the_row_and_the_key(tmp_path):
+    """Not a bare KeyError from inside the free-energy call."""
+    path = _reference_db(tmp_path, drop_key="zpe_ev")
+    with pytest.raises(formation.FormationError, match="has no 'zpe_ev'"):
+        formation.chemical_potentials(
+            path, metal="Pd", nh3_richness_n=NH3_RICHNESS_N,
+            synthesis_temperature_c=SYNTHESIS_T_C,
+        )
+
+
+def test_an_enthalpy_offset_from_the_wrong_temperature_warns(tmp_path):
+    """``cp_ev`` is H(T_ref) - H(0) against the NIST reference temperature.
+
+    A row corrected at some other temperature carries a different quantity, and
+    adding it to the tabulated enthalpy change would double-count part of the
+    heating.  The shipped references are all at the standard temperature, so
+    this is silent in practice.
+    """
+    path = _reference_db(tmp_path, corr_temperature_k=500.0)
+    with pytest.warns(RuntimeWarning, match="corr_temperature_k"):
+        formation.chemical_potentials(
+            path, metal="Pd", nh3_richness_n=NH3_RICHNESS_N,
+            synthesis_temperature_c=SYNTHESIS_T_C,
+        )
+
+
+def test_the_standard_correction_temperature_does_not_warn(tmp_path):
+    from sacdip.constants import STANDARD_TEMPERATURE_K
+
+    path = _reference_db(tmp_path, corr_temperature_k=STANDARD_TEMPERATURE_K)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        formation.chemical_potentials(
+            path, metal="Pd", nh3_richness_n=NH3_RICHNESS_N,
+            synthesis_temperature_c=SYNTHESIS_T_C,
+        )

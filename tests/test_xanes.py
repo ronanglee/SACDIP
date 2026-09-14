@@ -549,29 +549,53 @@ def test_reversed_auto_bounds_are_refused(experimental, spectra):
 # --------------------------------------------------------------------------
 
 
-def test_include_reproduces_the_three_site_sensitivity_case(
-    formation_energies, results
-):
-    """PDF section 3.1's PdN4CZ case: the override adds a site the screen rejects.
+def test_include_is_additive_not_restrictive(formation_energies, results):
+    """Work plan section 6.2: ``sites.include: [PdN4CZ]`` -> a THREE-site result.
 
-    ``include`` restricts which candidates are considered at all, so naming the
-    two identified sites plus PdN4CZ is how the published 44/14/42 % case is set
-    up.  PdN4CZ still fails Delta G_f <= 0; Phase 4 is what carries it into the
-    distribution.
+    The published sensitivity case names one site and expects the two sites
+    that pass on their own to still be there (PdN4C10 44 %, PdN4C10+1N 14 %,
+    PdN4CZ 42 %).  Reading the key as "consider only these" would give a
+    one-site distribution and quietly discard the published result, so the
+    argument is named ``force_pass`` and adds to the passing set.
     """
     result = screen.screen(
         formation_energies,
         results,
         energy_shift_ev=PUBLISHED_SHIFT_EV,
-        include=["PdN4C10", "PdN4C10+1N", "PdN4CZ"],
+        force_pass=["PdN4CZ"],
     )
-    considered = [s.site_id for s in result.sites if not s.excluded_by_user]
-    assert sorted(considered) == ["PdN4C10", "PdN4C10+1N", "PdN4CZ"]
+    assert set(result.passing) == {"PdN4C10", "PdN4C10+1N", "PdN4CZ"}
+    assert len(result.sites) == 9
+
+
+def test_a_forced_site_is_marked_as_a_user_choice(formation_energies, results):
+    """A forced site must never read as a thermodynamic result."""
+    result = screen.screen(
+        formation_energies, results, energy_shift_ev=PUBLISHED_SHIFT_EV,
+        force_pass=["PdN4CZ"],
+    )
+    forced = result["PdN4CZ"]
+    assert forced.passes
+    assert not forced.passes_thermodynamic
+    assert forced.forced_by_user
+    assert forced.dg_f_ev > 0.0
+    assert any("user choice" in w for w in result.warnings)
+
+
+def test_forcing_a_site_that_already_passes_changes_nothing(
+    formation_energies, results
+):
+    """And says so, rather than implying the override did something."""
+    result = screen.screen(
+        formation_energies, results, energy_shift_ev=PUBLISHED_SHIFT_EV,
+        force_pass=["PdN4C10"],
+    )
     assert result.passing == PASSING_SITES
-    assert any("user choice, not a result" in w for w in result.warnings)
+    assert not result["PdN4C10"].forced_by_user
+    assert any("changed nothing" in w for w in result.warnings)
 
 
-def test_exclude_removes_a_site_and_says_so(formation_energies, results):
+def test_exclude_removes_a_passing_site_and_says_so(formation_energies, results):
     result = screen.screen(
         formation_energies, results, energy_shift_ev=PUBLISHED_SHIFT_EV,
         exclude=["PdN4C10"],
@@ -579,18 +603,64 @@ def test_exclude_removes_a_site_and_says_so(formation_energies, results):
     assert result.passing == ("PdN4C10+1N",)
     assert result["PdN4C10"].excluded_by_user
     assert not result["PdN4C10"].passes
+    assert result["PdN4C10"].passes_thermodynamic
+    assert any("user choice, not a result" in w for w in result.warnings)
+
+
+def test_exclude_beats_include_for_a_site_named_in_both(
+    formation_energies, results
+):
+    result = screen.screen(
+        formation_energies, results, energy_shift_ev=PUBLISHED_SHIFT_EV,
+        force_pass=["PdN4CZ"], exclude=["PdN4CZ"],
+    )
+    assert "PdN4CZ" not in result.passing
+
+
+def test_every_candidate_stays_in_the_table_whatever_the_override(
+    formation_energies, results
+):
+    """The override changes the passing set, never what is reported."""
+    for kwargs in (
+        {},
+        {"force_pass": ["PdN4CZ"]},
+        {"exclude": ["PdN4C10"]},
+        {"force_pass": ["PdN4C8"], "exclude": ["PdN4C10+1N"]},
+    ):
+        result = screen.screen(
+            formation_energies, results, energy_shift_ev=PUBLISHED_SHIFT_EV,
+            **kwargs,
+        )
+        assert len(result.sites) == 9, kwargs
+        assert {s.site_id for s in result.sites} == set(formation_energies)
+
+
+def test_the_thermodynamic_verdict_survives_the_override(
+    formation_energies, results
+):
+    """``passes_thermodynamic`` is what the published criterion said, always."""
+    result = screen.screen(
+        formation_energies, results, energy_shift_ev=PUBLISHED_SHIFT_EV,
+        force_pass=["PdN4CZ"], exclude=["PdN4C10"],
+    )
+    thermodynamic = {
+        s.site_id for s in result.sites if s.passes_thermodynamic
+    }
+    assert thermodynamic == set(PASSING_SITES)
 
 
 def test_an_unknown_site_in_the_override_is_refused(formation_energies, results):
     with pytest.raises(screen.ScreenError, match="not a candidate"):
         screen.screen(
             formation_energies, results, energy_shift_ev=PUBLISHED_SHIFT_EV,
-            include=["PdN4C99"],
+            force_pass=["PdN4C99"],
         )
 
 
-def test_an_override_that_leaves_nothing_is_refused(formation_energies, results):
-    with pytest.raises(screen.ScreenError, match="left no candidates"):
+def test_an_override_that_leaves_nothing_passing_is_refused(
+    formation_energies, results
+):
+    with pytest.raises(screen.ScreenError, match="nothing passes"):
         screen.screen(
             formation_energies, results, energy_shift_ev=PUBLISHED_SHIFT_EV,
             exclude=list(formation_energies),

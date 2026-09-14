@@ -34,12 +34,13 @@ never the experiment temperature, which belongs to the performance calculation
 from __future__ import annotations
 
 import math
+import warnings
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from ..constants import CELSIUS_TO_KELVIN, KB_EV_PER_K
+from ..constants import CELSIUS_TO_KELVIN, KB_EV_PER_K, STANDARD_TEMPERATURE_K
 from ..db import query, schema
 from . import nist
 
@@ -80,6 +81,10 @@ class ChemicalPotentials:
         The two adjustable inputs, carried so that a result can state them.
     metal:
         The metal whose ``_ref`` row supplied ``mu_metal_ev``.
+    reference_solvation:
+        The solvation treatment of the ``_ref`` rows these potentials were built
+        from.  Compare it with the solvation of the site energies before
+        reading a Delta G_f: mixing the two is a defect unless it is stated.
     """
 
     mu_c_ev: float
@@ -92,6 +97,7 @@ class ChemicalPotentials:
     nh3_richness_n: float
     synthesis_temperature_c: float
     metal: str
+    reference_solvation: str = "vacuum"
 
 
 @dataclass(frozen=True)
@@ -147,10 +153,10 @@ def nitrogen_chemical_potential_ev(
 
     Sensitivity: d(mu_N)/dn is of order one eV per unit ``n``, so the
     formation-energy gap between a site and its ``+1N`` counterpart moves by
-    minus that per unit ``n``.  For the Pd case that gap is two orders of
-    magnitude smaller than the shift a unit of ``n`` would cause, which is
-    why ``n`` is the most consequential number in the input file and why the
-    report must state it.
+    minus that per unit ``n``.  For the Pd case the gap between the two sites
+    that are identified is about thirty times smaller than the shift a single
+    unit of ``n`` would cause, which is why ``n`` is the most consequential
+    number in the input file and why the report must state it.
     """
     g_nh3 = gas_free_energies_ev["NH3"]
     g_h2 = gas_free_energies_ev["H2"]
@@ -167,19 +173,66 @@ def hydrogen_chemical_potential_ev(
     return gas_free_energies_ev["H2"] / 2.0
 
 
-def _reference_rows(path: str | Path) -> dict[str, query.Row]:
-    """Return ``{adsorbate: Row}`` for the ``_ref`` rows of ``performance.db``."""
-    rows: dict[str, query.Row] = {}
+def _reference_rows(
+    path: str | Path, solvation: str
+) -> tuple[dict[str, query.Row], str]:
+    """Return ``({adsorbate: Row}, solvation_used)`` for the ``_ref`` rows.
+
+    Falls back to ``vacuum`` with a warning when the requested treatment has no
+    reference rows; see :func:`chemical_potentials`.
+    """
+    everything: dict[str, dict[str, query.Row]] = {}
     for row in query.iter_rows(
         path, with_atoms=True, site_id=schema.REFERENCE_SITE_ID
     ):
-        rows[str(row["adsorbate"])] = row
-    if not rows:
+        everything.setdefault(str(row["solvation"]), {})[
+            str(row["adsorbate"])
+        ] = row
+
+    if not everything:
         raise FormationError(
             str(path) + " has no " + repr(schema.REFERENCE_SITE_ID)
             + " rows; the formation energy has nothing to reference"
         )
-    return rows
+    if solvation in everything:
+        return everything[solvation], solvation
+    if "vacuum" not in everything:
+        raise FormationError(
+            str(path) + " has no " + repr(schema.REFERENCE_SITE_ID)
+            + " rows with solvation " + repr(solvation) + " and none with "
+            "'vacuum' to fall back to; available: "
+            + ", ".join(sorted(everything))
+        )
+    warnings.warn(
+        "performance.db has no " + repr(schema.REFERENCE_SITE_ID) + " rows with "
+        "solvation " + repr(solvation) + ", so the chemical potentials -- "
+        "graphene, the metal and the gases -- come from the vacuum references. "
+        "A Delta G_f computed from " + repr(solvation) + " site energies "
+        "against vacuum references mixes two treatments; the report must say "
+        "so (work plan Phase 6 gate).",
+        RuntimeWarning,
+        stacklevel=3,
+    )
+    return everything["vacuum"], "vacuum"
+
+
+def _kvp(row: query.Row, key: str, adsorbate: str) -> float:
+    """Return a required numeric kvp of a reference row, or explain its absence.
+
+    Without this a gas row that was built without ``zpe_ev`` raises a bare
+    ``KeyError('zpe_ev')`` from deep inside the free-energy call, which says
+    nothing about which row is at fault or how to repair it.
+    """
+    try:
+        return float(row[key])
+    except KeyError:
+        raise FormationError(
+            "the " + repr(schema.REFERENCE_SITE_ID) + "/" + repr(adsorbate)
+            + " row (id " + str(row.id) + ") has no " + repr(key)
+            + ", which G(" + adsorbate + ", T) needs. Rebuild the database "
+            "with scripts/build_dbs.py perf; the manifest carries the "
+            "zero-point and enthalpy corrections for each gas reference."
+        ) from None
 
 
 def _require(rows: Mapping[str, query.Row], adsorbate: str, why: str) -> query.Row:
@@ -195,12 +248,42 @@ def _require(rows: Mapping[str, query.Row], adsorbate: str, why: str) -> query.R
         ) from None
 
 
+def _check_enthalpy_offset_temperature(row: query.Row, species: str) -> None:
+    """Warn if a gas row's ``cp_ev`` was evaluated away from the NIST reference.
+
+    ``cp_ev`` is used as H(T_ref) - H(0), the constant that puts the NIST
+    enthalpy column -- which is referenced to the thermochemical standard
+    temperature -- onto the DFT zero.  A row whose ``corr_temperature_k`` is
+    some other temperature carries a different quantity, and adding it to the
+    tabulated enthalpy change would double-count part of the heating.  The
+    shipped references are all at the standard temperature, so this is silent
+    today; it exists so that a database built elsewhere cannot quietly produce
+    a wrong mu_N.
+    """
+    stored = row.get("corr_temperature_k")
+    if stored is None:
+        return
+    if abs(float(stored) - STANDARD_TEMPERATURE_K) > 1.0:
+        warnings.warn(
+            "the " + species + " reference row records corr_temperature_k = "
+            + format(float(stored), ".2f") + " K, but its cp_ev is used as the "
+            "enthalpy offset from the NIST reference temperature ("
+            + format(STANDARD_TEMPERATURE_K, ".2f")
+            + " K). G(" + species + ", T) will be wrong by the difference. "
+            "Rebuild the gas references with corrections at the standard "
+            "temperature.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+
+
 def chemical_potentials(
     performance_db: str | Path,
     *,
     metal: str,
     nh3_richness_n: float,
     synthesis_temperature_c: float,
+    solvation: str = "vacuum",
 ) -> ChemicalPotentials:
     """Build every chemical potential Eq. 2 needs from ``performance.db``.
 
@@ -215,6 +298,22 @@ def chemical_potentials(
         The adjustable ``n`` of Eq. 3, from ``sample.nh3_richness_n``.
     synthesis_temperature_c:
         From ``sample.synthesis_temperature_c``.  No default.
+    solvation:
+        Which ``_ref`` rows to build the potentials from.  A treatment with no
+        reference rows at all falls back to ``vacuum`` **with a warning** rather
+        than failing, because the published Table 3 is a vacuum quantity and
+        most databases will only ever carry vacuum references; but the fallback
+        is recorded in ``reference_solvation`` so that a caller computing a
+        solvated Delta G_f can see that its references are not solvated.
+
+    Notes
+    -----
+    Phase 6's stability analysis repeats Eq. 2 with implicit-solvation site
+    energies.  Its QA gate asks that *all* terms, the graphene reference
+    included, use solvated energies or that the deviation be documented.  This
+    is that documentation: pass ``solvation="implicit"`` once the database
+    carries solvated reference rows, and until it does, a solvated Delta G_f is
+    solvated site energies against vacuum references and says so.
 
     Raises
     ------
@@ -222,7 +321,7 @@ def chemical_potentials(
         If a reference row is missing, or the graphene reference has no stored
         structure to count carbon atoms in.
     """
-    rows = _reference_rows(performance_db)
+    rows, reference_solvation = _reference_rows(performance_db, solvation)
 
     graphene = _require(
         rows, GRAPHENE_REFERENCE, "Eq. 2 references for both E(C_e) and mu_C"
@@ -254,11 +353,12 @@ def chemical_potentials(
         row = _require(
             rows, species, "supplies G(" + species + ", T) for Eq. 3"
         )
+        _check_enthalpy_offset_temperature(row, species)
         gas[species] = nist.gas_free_energy_ev(
             species,
-            energy_ev=float(row["energy_ev"]),
-            zpe_ev=float(row["zpe_ev"]),
-            enthalpy_offset_ev=float(row["cp_ev"]),
+            energy_ev=_kvp(row, "energy_ev", species),
+            zpe_ev=_kvp(row, "zpe_ev", species),
+            enthalpy_offset_ev=_kvp(row, "cp_ev", species),
             temperature_c=synthesis_temperature_c,
         )
 
@@ -273,6 +373,7 @@ def chemical_potentials(
         nh3_richness_n=float(nh3_richness_n),
         synthesis_temperature_c=float(synthesis_temperature_c),
         metal=metal,
+        reference_solvation=reference_solvation,
     )
 
 
@@ -314,7 +415,7 @@ def formation_energies(
     potentials: ChemicalPotentials,
     *,
     solvation: str = "vacuum",
-    include: Sequence[str] | None = None,
+    only: Sequence[str] | None = None,
     exclude: Sequence[str] | None = None,
 ) -> dict[str, FormationEnergy]:
     """Return ``{site_id: FormationEnergy}`` for every candidate site.
@@ -331,10 +432,19 @@ def formation_energies(
         From :func:`chemical_potentials`, built at the synthesis temperature.
     solvation:
         ``vacuum`` or ``implicit``.
-    include:
-        If non-empty, keep only these ``site_id`` values.
+    only:
+        If non-empty, read only these ``site_id`` values.
     exclude:
-        Drop these ``site_id`` values, after ``include``.
+        Drop these ``site_id`` values, after ``only``.
+
+    Notes
+    -----
+    ``only`` and ``exclude`` are row filters on the database: they decide which
+    formation energies are computed at all.  They are **not** the input file's
+    ``screening.sites.include`` / ``exclude``, which are additive overrides on
+    the *passing* set and belong to :func:`sacdip.xanes.screen.screen`.  Wiring
+    the YAML key into ``only`` would turn the published three-site sensitivity
+    case into a one-site run (work plan section 6.2).
 
     Raises
     ------
@@ -342,7 +452,7 @@ def formation_energies(
         If no site has a ``clean`` row under ``solvation``, if a row has no
         stored structure, or if a structure holds an element Eq. 2 cannot price.
     """
-    keep = set(include) if include else None
+    keep = set(only) if only else None
     drop = set(exclude) if exclude else set()
     priced = {"C", "N", "H", potentials.metal}
 
@@ -426,10 +536,13 @@ def boltzmann_populations(
 
     The smallest energy is subtracted before exponentiating.  That is an exact
     algebraic identity -- the offset cancels between numerator and denominator
-    -- and it stops ``exp`` underflowing to zero for every site at once, which
-    is a real risk here: the nine Pd sites span 15 eV, and at 900 degC
-    ``exp(-15 / kB T)`` is about 1e-64.  The baseline notebook's comment says to
-    do this but its code does not; the reviewer-response script does.
+    -- and it makes the sum safe for energies of any offset.  For the Pd data
+    itself the unsubtracted exponents run from e^+42 to e^-113, which float64
+    handles, so the subtraction changes nothing there; it matters as soon as
+    the energies are not referenced near zero, and the test for it is
+    translation invariance rather than this dataset.  The baseline notebook's
+    comment says to do this and its code does not; the reviewer-response
+    script does.
 
     Parameters
     ----------

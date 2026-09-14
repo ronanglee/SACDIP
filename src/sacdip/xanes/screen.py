@@ -7,10 +7,23 @@ and its XANES R-factor, and a pass list.
 **The screening criterion is Delta G_f <= 0 and nothing else** (PDF section
 2.1.1, Table 3 caption).  The R-factor is "a complementary sanity check on the
 thermodynamic analysis": it is computed for every candidate, reported next to
-Delta G_f, and it never removes a site.  The only other thing that can change
-the candidate set is the explicit user override ``screening.sites.include`` /
-``exclude`` from the input file, which exists so that the PDF's own
-three-site sensitivity case can be reproduced (work plan section 1.3).
+Delta G_f, and it never removes a site.
+
+The only other thing that can change the passing set is the explicit user
+override from the input file, and it is *additive*, not restrictive:
+
+``screening.sites.include``
+    Force these sites into the passing set even though their Delta G_f is above
+    zero.  Work plan section 6.2 fixes the meaning: naming *one* extra site
+    must give a **three**-site distribution, in which the two sites that pass
+    on their own are still present.  Reading the key as "consider only these"
+    would give a one-site distribution and silently discard the published
+    result, so :func:`screen` names the argument ``force_pass``.
+``screening.sites.exclude``
+    Drop these sites from the passing set even though they pass.
+
+Both are recorded per site and warned about, so a report can never present a
+forced site as a thermodynamic result.
 
 The one thing the R-factor does is raise a *warning*: if a site that passes the
 thermodynamic screen has an R-factor more than ``warn_ratio`` times the best
@@ -54,7 +67,13 @@ class ScreenedSite:
     dg_f_ev:
         Formation free energy, eV.
     passes:
-        Whether ``dg_f_ev <= 0``, i.e. whether this site is identified.
+        Whether this site is in the final passing set, i.e. whether it is
+        carried into the XPS distribution.  Equal to ``passes_thermodynamic``
+        unless the user override moved it.
+    passes_thermodynamic:
+        Whether ``dg_f_ev <= 0``, the published criterion on its own.  Kept
+        separate so the report can always say what the thermodynamics said,
+        whatever the override did.
     r_factor:
         Eq. 1 agreement with the experimental XANES, or ``None`` when the site
         has no spectrum in ``xanes_periodic.db``.
@@ -62,17 +81,23 @@ class ScreenedSite:
         True when this site passes the screen but its R-factor exceeds
         ``warn_ratio`` times the best among the passing sites.  Reported, never
         acted on.
+    forced_by_user:
+        True when ``screening.sites.include`` put this site into the passing set
+        despite ``dg_f_ev > 0``.  A report must never present such a site as a
+        thermodynamic result.
     excluded_by_user:
-        True when the input file's ``screening.sites`` override removed this
-        site.  Distinguished from a thermodynamic failure so the report can say
-        which it was.
+        True when ``screening.sites.exclude`` removed this site despite it
+        passing.  Distinguished from a thermodynamic failure so the report can
+        say which it was.
     """
 
     site_id: str
     dg_f_ev: float
     passes: bool
+    passes_thermodynamic: bool
     r_factor: float | None = None
     r_factor_outlier: bool = False
+    forced_by_user: bool = False
     excluded_by_user: bool = False
 
 
@@ -178,7 +203,7 @@ def screen(
     energy_shift_ev: float,
     shift_was_auto: bool = False,
     warn_ratio: float = DEFAULT_WARN_RATIO,
-    include: Sequence[str] | None = None,
+    force_pass: Sequence[str] | None = None,
     exclude: Sequence[str] | None = None,
 ) -> ScreenResult:
     """Apply the screen and assemble the report table.
@@ -186,7 +211,8 @@ def screen(
     Parameters
     ----------
     formation_energies:
-        From :func:`sacdip.thermo.formation.formation_energies`.
+        From :func:`sacdip.thermo.formation.formation_energies`.  Every site in
+        it appears in the result, whatever the override does.
     r_factor_results:
         From :func:`sacdip.xanes.rfactor.r_factors`.  May be ``None`` or
         partial; a site without one is reported with ``r_factor=None`` and is
@@ -197,16 +223,20 @@ def screen(
     warn_ratio:
         From ``xanes.rfactor_warn_ratio``.  A passing site whose R-factor
         exceeds this multiple of the best passing R-factor is flagged.
-    include:
-        If non-empty, only these sites are considered at all.
+    force_pass:
+        ``screening.sites.include``.  Sites forced into the passing set despite
+        ``dg_f_ev > 0``.  **Additive**: naming one site does not restrict the
+        result to that site (work plan section 6.2).
     exclude:
-        These sites are dropped, after ``include``.
+        ``screening.sites.exclude``.  Sites dropped from the passing set despite
+        passing.  Applied after ``force_pass``, so a site named in both is
+        excluded.
 
     Raises
     ------
     ScreenError
-        If ``warn_ratio`` is not above zero, if ``include`` or ``exclude`` names
-        a site that is not a candidate, or if the override leaves nothing.
+        If ``warn_ratio`` is not above zero, if the override names a site that
+        is not a candidate, or if it leaves nothing passing.
     """
     if not formation_energies:
         raise ScreenError("no candidates to screen")
@@ -217,9 +247,9 @@ def screen(
         )
 
     known = set(formation_energies)
-    keep = set(include) if include else None
-    drop = set(exclude) if exclude else set()
-    for name, given in (("include", keep or set()), ("exclude", drop)):
+    forced = set(force_pass) if force_pass else set()
+    dropped = set(exclude) if exclude else set()
+    for name, given in (("include", forced), ("exclude", dropped)):
         unknown = sorted(given - known)
         if unknown:
             raise ScreenError(
@@ -232,28 +262,50 @@ def screen(
     results = dict(r_factor_results or {})
     warnings_out: list[str] = []
 
-    considered: dict[str, FormationEnergy] = {}
-    user_excluded: set[str] = set()
-    for site, energy in formation_energies.items():
-        if (keep is not None and site not in keep) or site in drop:
-            user_excluded.add(site)
-            continue
-        considered[site] = energy
+    thermodynamic = {
+        site: energy.passes_screen for site, energy in formation_energies.items()
+    }
+    # Force first, drop second: a site named in both ends up excluded.
+    final = {
+        site: (passed or site in forced) and site not in dropped
+        for site, passed in thermodynamic.items()
+    }
 
-    if not considered:
-        raise ScreenError(
-            "screening.sites left no candidates; include="
-            + repr(sorted(keep or [])) + " exclude=" + repr(sorted(drop))
-        )
-    if user_excluded:
+    really_forced = sorted(s for s in forced if not thermodynamic[s] and final[s])
+    really_dropped = sorted(s for s in dropped if thermodynamic[s])
+    inert = sorted((forced | dropped) - set(really_forced) - set(really_dropped))
+
+    if really_forced:
         warnings_out.append(
-            "screening.sites override removed "
-            + ", ".join(sorted(user_excluded))
-            + " before the thermodynamic screen; this is a user choice, not a "
-            "result"
+            "screening.sites.include forced "
+            + ", ".join(
+                s + " (dG_f = "
+                + format(formation_energies[s].dg_f_ev, ".3f") + " eV)"
+                for s in really_forced
+            )
+            + " into the passing set despite failing dG_f <= 0. This is a user "
+            "choice, not a thermodynamic result, and the report must say so."
+        )
+    if really_dropped:
+        warnings_out.append(
+            "screening.sites.exclude removed "
+            + ", ".join(really_dropped)
+            + " from the passing set despite passing dG_f <= 0; this is a user "
+            "choice, not a result"
+        )
+    if inert:
+        warnings_out.append(
+            "screening.sites named " + ", ".join(inert)
+            + ", which changed nothing: include only adds a site that fails the "
+            "screen, and exclude only removes one that passes"
         )
 
-    passing = [s for s, e in considered.items() if e.passes_screen]
+    passing = [s for s, ok in final.items() if ok]
+    if not passing:
+        raise ScreenError(
+            "nothing passes the screen after screening.sites; include="
+            + repr(sorted(forced)) + " exclude=" + repr(sorted(dropped))
+        )
 
     # The outlier flag compares passing sites with each other only: a rejected
     # site's R-factor says nothing about the quality of the identified set.
@@ -266,8 +318,8 @@ def screen(
                 if results[site].r_factor > warn_ratio * best:
                     outliers.add(site)
                     warnings_out.append(
-                        "site " + site + " passes the thermodynamic screen "
-                        "(dG_f = " + format(considered[site].dg_f_ev, ".3f")
+                        "site " + site + " passes the screen (dG_f = "
+                        + format(formation_energies[site].dg_f_ev, ".3f")
                         + " eV) but its XANES R-factor, "
                         + format(results[site].r_factor, ".6f")
                         + ", is more than " + format(warn_ratio, ".3g")
@@ -276,7 +328,7 @@ def screen(
                         "R-factor never removes a site (PDF section 2.1.1)."
                     )
 
-    missing_spectra = sorted(s for s in considered if s not in results)
+    missing_spectra = sorted(s for s in formation_energies if s not in results)
     if missing_spectra:
         warnings_out.append(
             "no XANES spectrum for " + ", ".join(missing_spectra)
@@ -288,28 +340,22 @@ def screen(
         ScreenedSite(
             site_id=site,
             dg_f_ev=energy.dg_f_ev,
-            passes=energy.passes_screen,
+            passes=final[site],
+            passes_thermodynamic=thermodynamic[site],
             r_factor=results[site].r_factor if site in results else None,
             r_factor_outlier=site in outliers,
+            forced_by_user=site in really_forced,
+            excluded_by_user=site in really_dropped,
         )
         for site, energy in sorted(
-            considered.items(), key=lambda kv: kv[1].dg_f_ev
+            formation_energies.items(), key=lambda kv: kv[1].dg_f_ev
         )
-    ) + tuple(
-        ScreenedSite(
-            site_id=site,
-            dg_f_ev=formation_energies[site].dg_f_ev,
-            passes=False,
-            r_factor=results[site].r_factor if site in results else None,
-            excluded_by_user=True,
-        )
-        for site in sorted(user_excluded)
     )
 
     return ScreenResult(
         sites=rows,
         passing=tuple(
-            sorted(passing, key=lambda s: considered[s].dg_f_ev)
+            sorted(passing, key=lambda s: formation_energies[s].dg_f_ev)
         ),
         energy_shift_ev=float(energy_shift_ev),
         shift_was_auto=bool(shift_was_auto),

@@ -192,10 +192,14 @@ def test_the_forbidden_literal_patterns_actually_fire():
 #: gas-phase table whose *tabulated temperature* is the standard one.  The rule
 #: exists to catch a calculation defaulting to 298.15 K (work plan Phase 6 gate,
 #: QA skill "two temperatures"); a table row is measured data, not a default.
-#: The pattern is deliberately tight -- 298 must be the leading element of a
-#: parenthesised row -- so that any other use of the number in that file, an
-#: assignment or a default argument included, still fails.
-_NIST_TABLE_ROW = re.compile(r"^\s*\(298(?:\.\d+)?,\s")
+#: The pattern is deliberately tight -- a bare ``298`` must be the leading
+#: element of a parenthesised row -- so that any other use of the number in
+#: that file, an assignment or a default argument included, still fails.  It
+#: does not accept ``298.15``: the fractional standard temperature is never
+#: tabulated data, and
+#: :func:`test_the_standard_temperature_literal_lives_only_in_constants`
+#: forbids it everywhere outside ``constants.py``.
+_NIST_TABLE_ROW = re.compile(r"^\s*\(298,\s")
 
 #: The only file that exemption applies in.
 _NIST_MODULE = "thermo/nist.py"
@@ -225,12 +229,10 @@ def test_298_appears_only_in_constants():
 def test_the_nist_table_exemption_is_narrow():
     """Guard the exemption: only a leading temperature column may carry 298."""
     nist_path = SRC / "thermo" / "nist.py"
+    assert _is_exempt_298(nist_path, "            (298, 28.84, 130.7, -0.00),")
     for line in [
-        "            (298, 28.84, 130.7, -0.00),",
+        # 298.15 is never tabulated data; it is the default the trap is about.
         "    (298.15, 1.0, 2.0, 3.0),",
-    ]:
-        assert _is_exempt_298(nist_path, line), line
-    for line in [
         "STANDARD_T = 298.15",
         "def g(t_k: float = 298.15) -> float:",
         "    temperature_k = 298.15",
@@ -256,6 +258,24 @@ def test_the_nist_tables_are_the_only_298_in_the_package():
         if "298" in line and _is_exempt_298(p, line)
     ]
     assert len(exempted) == 2, exempted
+
+
+def test_the_standard_temperature_literal_lives_only_in_constants():
+    """Added by QA: 298.15 is the number the "two temperatures" trap is about.
+
+    The NIST exemption above covers a bare ``298`` in a table's leading
+    temperature column, and its regex would also accept ``298.15`` there.  The
+    fractional standard temperature, however, is never tabulated data -- it is
+    the room-temperature default that the Phase 6 gate forbids -- so it may
+    appear nowhere outside ``constants.py``, the NIST module included.
+    """
+    offenders = [
+        f"{p.relative_to(REPO)}:{i}: {line.strip()}"
+        for p in _source_files(exclude=frozenset({"constants.py"}))
+        for i, line in enumerate(_read(p).splitlines(), 1)
+        if "298.15" in line
+    ]
+    assert not offenders, offenders
 
 
 #: Assembled from fragments so that the QA skill's own audit grep over ``src/``
