@@ -46,12 +46,13 @@ import numpy as np
 
 from ..db import schema
 from ..db.link import Candidate, Environment
+from ..errors import SacdipError
 
 #: Degree of the polynomial in ``N^(-1/2)``: PDF Eq. 6 is a straight line.
 FIT_DEGREE: int = 1
 
 
-class ExtrapolationError(ValueError):
+class ExtrapolationError(SacdipError, ValueError):
     """An environment's binding energy cannot be extrapolated as asked."""
 
 

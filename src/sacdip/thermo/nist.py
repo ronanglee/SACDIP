@@ -31,9 +31,10 @@ from ..constants import (
     J_PER_MOL_K_TO_EV_PER_K,
     KJ_PER_MOL_TO_EV,
 )
+from ..errors import SacdipError
 
 
-class ThermochemistryError(ValueError):
+class ThermochemistryError(SacdipError, ValueError):
     """A gas species has no NIST table, or a table is malformed."""
 
 

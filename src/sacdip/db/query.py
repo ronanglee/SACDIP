@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 
+from ..errors import SacdipError
 from . import schema
 
 #: Reaction name -> the adsorbate states its free-energy diagram needs.
@@ -29,8 +30,18 @@ REACTION_REQUIRED: dict[str, tuple[str, ...]] = {
     "orr": ("clean", "OOH"),
 }
 
+#: Reaction name -> the gas reference rows its free-energy diagram needs from
+#: the ``_ref`` site of ``performance.db``.  The computational hydrogen
+#: electrode references every ORR intermediate to H2 and H2O (work plan section
+#: 7, Phase 6), so a missing reference row blocks the step just as surely as a
+#: missing adsorbate does -- and is easy to overlook, because it is absent once
+#: for the whole database rather than once per site.
+REACTION_REFERENCES: dict[str, tuple[str, ...]] = {
+    "orr": ("H2", "H2O"),
+}
 
-class DatabaseError(RuntimeError):
+
+class DatabaseError(SacdipError, RuntimeError):
     """A database is missing, unreadable, or does not hold what was asked for."""
 
 

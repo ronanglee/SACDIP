@@ -1,7 +1,7 @@
 """Phase 2 -- the synthesis thermodynamics.
 
 Every number asserted here is a row of work plan section 6.2, reproduced from
-the shipped ``tests/data/performance.db`` alone.  The formation energies are PDF
+the shipped ``examples/pdnc/performance.db`` alone.  The formation energies are PDF
 Table 3 and the two-site population is the 58/42 split of PDF section 3.1.
 
 The unit tests below the acceptance block check the things a correct number does

@@ -248,6 +248,7 @@ def to_dict(result) -> dict[str, Any]:
         "performance": {
             "available": bool(result.performance.available),
             "reason": result.performance.reason,
+            "missing_references": list(result.performance.missing_references),
             "missing_adsorbates": {
                 site: list(states)
                 for site, states in result.performance.missing.items()
@@ -584,6 +585,15 @@ def to_markdown(result, *, figures: Sequence[Path] = ()) -> str:
             for site, states in result.performance.missing.items()
         ]
         lines += _table(["site", "adsorbate states missing from performance.db"], rows)
+        lines.append("")
+    if result.performance.missing_references:
+        lines.append(
+            "Missing from the `_ref` site, and needed once for every site: "
+            + ", ".join(result.performance.missing_references)
+            + ".  The computational hydrogen electrode references each "
+            "intermediate to these, so no number of adsorbate calculations "
+            "substitutes for them."
+        )
         lines.append("")
 
     # ---- figures --------------------------------------------------------

@@ -265,3 +265,55 @@ def test_no_sensitivity_is_faster_and_says_so(capsys, tmp_path):
     document = json.loads((out / "result.json").read_text())
     assert "sensitivity" not in document["distribution"]
     assert "--" in (out / "report.md").read_text()
+
+
+#: Everything ``examples/pdnc/input.yaml`` names by a relative path.  Paths
+#: resolve against the input file, so a test that edits the document has to copy
+#: the data beside its copy or the run fails for the wrong reason.
+_EXAMPLE_DATA = (
+    "wang_et_al_xps_pyridinic_background_corrected.csv",
+    "wang_exp_vals.csv",
+    "xps_clusters.db",
+    "xanes_periodic.db",
+    "performance.db",
+)
+
+
+def _example_copy(tmp_path: Path, edit) -> Path:
+    """Write ``examples/pdnc/input.yaml`` into ``tmp_path`` with ``edit`` applied."""
+    import yaml
+
+    document = yaml.safe_load((EXAMPLE / "input.yaml").read_text())
+    edit(document)
+    for name in _EXAMPLE_DATA:
+        (tmp_path / name).write_bytes((EXAMPLE / name).read_bytes())
+    path = tmp_path / "input.yaml"
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+    return path
+
+
+def test_run_exits_two_when_the_overrides_empty_the_passing_set(capsys, tmp_path):
+    """A file ``validate`` calls valid must never make ``run`` print a traceback.
+
+    Excluding both passing sites is legal input -- ``input.validate`` has nothing
+    to object to, because both names are real candidates -- and it is something
+    the user can fix, so the module docstring's contract says exit 2 and one
+    ``sacdip: ...`` line.  Phase 5 shipped a traceback and exit 1 instead:
+    ``_cmd_run`` caught ``PipelineError`` alone and ``ScreenError`` is not one.
+    The catch is now ``SacdipError``, which every deliberate error inherits.
+    """
+    path = _example_copy(
+        tmp_path,
+        lambda doc: doc["screening"]["sites"].__setitem__(
+            "exclude", ["PdN4C10", "PdN4C10+1N"]
+        ),
+    )
+
+    assert main(["validate", str(path)]) == 0
+    capsys.readouterr()
+
+    assert main(["run", str(path), "-o", str(tmp_path / "out"), "--no-figures"]) == 2
+    err = capsys.readouterr().err
+    assert "Traceback" not in err
+    assert "nothing passes the screen" in err
+    assert not (tmp_path / "out").exists()

@@ -792,12 +792,19 @@
   "performance": {
     "available": false,
     "reason": "ORR performance is work plan Phase 6 and is not implemented in this release; steps [A]-[E], the identification half of the paper, are complete",
+    "missing_references": [
+      "H2O"
+    ],
     "missing_adsorbates": {
       "PdN4C10": [
-        "OOH"
+        "OOH",
+        "O",
+        "OH"
       ],
       "PdN4C10+1N": [
-        "OOH"
+        "OOH",
+        "O",
+        "OH"
       ]
     },
     "solvation": {

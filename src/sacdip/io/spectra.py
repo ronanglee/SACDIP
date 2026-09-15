@@ -20,8 +20,10 @@ from pathlib import Path
 
 import numpy as np
 
+from ..errors import SacdipError
 
-class SpectrumError(ValueError):
+
+class SpectrumError(SacdipError, ValueError):
     """A spectrum file is unreadable, malformed, or physically unusable."""
 
 

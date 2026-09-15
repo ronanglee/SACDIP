@@ -545,12 +545,31 @@ def test_the_override_does_not_disturb_the_published_case(result):
 # [F] Performance -- not built
 # --------------------------------------------------------------------------
 def test_performance_is_reported_as_unavailable_with_its_reason(result):
-    """Phase 6 is not built; the stage says so and names what is missing."""
+    """Phase 6 is not built; the stage says so and names what is missing.
+
+    The list is measured against the states the free-energy diagram needs, not
+    against the smaller set below which nothing can be reported.  Phase 5 first
+    shipped the latter and named ``OOH`` alone, which understated the work:
+    U_L(4e-) is a minimum over four steps, so ``O`` and ``OH`` are wanted too.
+    """
     performance = result.performance
     assert not performance.available
     assert "Phase 6" in performance.reason
     assert set(performance.missing) == set(PASSING)
-    assert all("OOH" in states for states in performance.missing.values())
+    for site, states in performance.missing.items():
+        assert set(states) == {"OOH", "O", "OH"}, site
+        assert "clean" not in states, site + " has a clean row; it is not missing"
+
+
+def test_the_absent_water_reference_is_reported_separately(result):
+    """The CHE references every intermediate to H2 and H2O (work plan Phase 6).
+
+    ``performance.db`` has the H2 row and no H2O row.  That gap is absent once
+    for the whole database rather than once per site, so it is reported on its
+    own: listing adsorbates alone would let a reader conclude that four runs per
+    site finish step [F], when the water reference is needed as well.
+    """
+    assert result.performance.missing_references == ("H2O",)
 
 
 # --------------------------------------------------------------------------

@@ -33,8 +33,10 @@ Version `0.1.0.dev0` — **phases 0 to 5 complete**: identification works end to
   and prints every problem it finds at once.
 - `sacdip db check|info|sites` inspects the databases. The three for the nine Pd sites of
   the paper are shipped in `examples/pdnc/`, beside the input file that uses them.
-- **Step [F], ORR performance, is not built** (phase 6). The report says so and lists the
-  adsorbate states `performance.db` is missing for each identified site.
+- **Step [F], ORR performance, is not built** (phase 6). The report says so, lists the
+  adsorbate states `performance.db` is missing for each identified site (`OOH`, `O` and
+  `OH`), and names separately the gas reference row it is missing for all of them
+  (`H2O`) -- the computational hydrogen electrode needs that one too.
 
 Running the shipped example reproduces the paper: **PdN₄C₁₀ 59.3 %, PdN₄C₁₀+1N 40.7 %**
 with R² = 0.9830, and a one-at-a-time uncertainty envelope of 51–67 %. Every published

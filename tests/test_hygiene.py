@@ -415,3 +415,81 @@ def test_every_public_function_has_a_docstring():
 def test_package_modules_declare_their_purpose():
     for path in _source_files():
         assert ast.get_docstring(ast.parse(_read(path))) is not None, path
+
+
+# ---------------------------------------------------------------------------
+# Every deliberate error is catchable as one family
+# ---------------------------------------------------------------------------
+#: ``errors.py`` defines the base itself, so it is not required to inherit it.
+_ERROR_BASE_MODULE = "errors.py"
+
+#: Private stubs the CLI converts to an exit code before it leaves the process.
+#: ``_Unimplemented`` is caught by name in ``main`` and never escapes.
+_ERROR_EXEMPT = frozenset({"_Unimplemented"})
+
+
+def _error_classes() -> list[tuple[Path, str, list[str]]]:
+    """Every ``class *Error`` defined under ``src/sacdip``, with its base names."""
+    found: list[tuple[Path, str, list[str]]] = []
+    for path in _source_files():
+        if path.name == _ERROR_BASE_MODULE:
+            continue
+        tree = ast.parse(_read(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            if not (node.name.endswith("Error") or node.name in _ERROR_EXEMPT):
+                continue
+            bases = [ast.unparse(base) for base in node.bases]
+            found.append((path, node.name, bases))
+    return found
+
+
+def test_there_are_error_classes_to_check():
+    """Guard the guard: a rename that empties the scan must not pass silently."""
+    assert len(_error_classes()) >= 13
+
+
+@pytest.mark.parametrize(
+    "name", [c[1] for c in _error_classes()], ids=[c[1] for c in _error_classes()]
+)
+def test_every_error_is_a_sacdip_error(name):
+    """The CLI promises a ``sacdip: ...`` line, never a traceback, for these.
+
+    It keeps that promise by catching ``SacdipError``.  An error class that does
+    not inherit it -- directly, or through another error that does -- escapes as
+    a traceback the first time a user hits it.  That is exactly how Phase 5's
+    ``sacdip run`` broke on ``ScreenError``: it was a plain ``ValueError``, and
+    ``_cmd_run`` caught only ``PipelineError``.
+
+    Checked on the imported classes rather than on the source text, so that
+    inheriting through an intermediate (``IntegrityError`` via ``SchemaError``)
+    counts, and a base renamed in one place cannot pass by spelling.
+    """
+    import importlib
+
+    from sacdip.errors import SacdipError
+
+    if name in _ERROR_EXEMPT:
+        pytest.skip(name + " is a private CLI stub, converted to an exit code")
+
+    path = next(p for p, n, _ in _error_classes() if n == name)
+    module_name = "sacdip." + str(path.relative_to(SRC).with_suffix("")).replace("/", ".")
+    cls = getattr(importlib.import_module(module_name), name)
+    assert issubclass(cls, SacdipError), (
+        module_name + "." + name + " does not inherit SacdipError, so the CLI "
+        "cannot catch it and a user meets it as a traceback"
+    )
+
+
+def test_a_plain_value_error_is_not_caught_by_the_family():
+    """The catch must not have widened into "swallow everything".
+
+    A ``ValueError`` from a genuine bug has to keep reaching the user as a
+    traceback; that is the difference between this and ``except Exception``.
+    """
+    from sacdip.errors import SacdipError
+
+    assert not issubclass(ValueError, SacdipError)
+    assert not issubclass(RuntimeError, SacdipError)
+    assert issubclass(SacdipError, Exception)

@@ -1,6 +1,6 @@
 """Integration tests against the shipped Pd databases.
 
-``tests/data/{xps_clusters,xanes_periodic,performance}.db`` were built by
+``examples/pdnc/{xps_clusters,xanes_periodic,performance}.db`` were built by
 ``scripts/build_dbs.py`` from the raw ADF, FDMNES and VASP output of
 Gleeson et al., ChemSusChem 2026, 19:e71026.  These tests assert what the
 databases must contain for the later phases to be able to reproduce the paper,

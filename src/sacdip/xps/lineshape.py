@@ -25,6 +25,8 @@ import numpy as np
 from scipy.special import voigt_profile
 from scipy.stats import norm
 
+from ..errors import SacdipError
+
 #: A profile: offset from the peak centre in eV -> amplitude density in 1/eV.
 Shape = Callable[[np.ndarray], np.ndarray]
 
@@ -39,7 +41,7 @@ LINESHAPES: tuple[str, ...] = ("gaussian", "voigt", "lorentzian")
 MIN_SIGMA_EV: float = 1e-6
 
 
-class LineshapeError(ValueError):
+class LineshapeError(SacdipError, ValueError):
     """A line shape cannot be built from the parameters as given."""
 
 

@@ -44,6 +44,7 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from ..errors import SacdipError
 from ..io.spectra import Spectrum, SpectrumError, minmax_normalise
 
 #: Interpolation kinds accepted for step 4.  The baseline and the paper use
@@ -55,7 +56,7 @@ INTERPOLATIONS: tuple[str, ...] = ("cubic", "linear")
 AUTO_SHIFT: str = "auto"
 
 
-class RFactorError(ValueError):
+class RFactorError(SacdipError, ValueError):
     """The R-factor cannot be formed from the spectra as given."""
 
 

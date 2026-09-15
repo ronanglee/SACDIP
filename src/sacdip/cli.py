@@ -15,6 +15,13 @@ input file that does not match its databases, a database that fails the
 integrity rules.  A traceback is never the user interface: every error this
 module knows about is printed as one ``sacdip: ...`` line on stderr.
 
+"Every error this module knows about" is :class:`sacdip.errors.SacdipError`,
+which every error the package raises deliberately inherits.  Catching the family
+rather than a list of classes is deliberate: the list drifted once already, and
+``sacdip run`` let the screen's "nothing passes" error out as a traceback on an
+input file ``sacdip validate`` had just called valid.  Nothing wider is caught,
+so a bug still arrives as a traceback, which is where a bug belongs.
+
 ``sacdip run`` refuses to run an input file that :func:`sacdip.input.validate`
 reports errors for.  The alternative -- running anyway and hoping -- produces a
 report whose assumptions block is a work of fiction.
@@ -51,15 +58,21 @@ def _load_and_validate(path: str) -> tuple[Any, int]:
     Shared by ``run`` and ``validate`` so the two can never disagree about what
     a valid input file is.
     """
-    from .input import InputError, load, validate
+    from .errors import SacdipError
+    from .input import load, validate
 
     try:
         parsed = load(path)
-    except InputError as error:
+    except SacdipError as error:
         print("sacdip: " + str(error), file=sys.stderr)
         return None, 2
 
-    report = validate(parsed)
+    try:
+        report = validate(parsed)
+    except SacdipError as error:
+        print("sacdip: " + str(error), file=sys.stderr)
+        return None, 2
+
     for note in report.notes:
         print("sacdip: note: " + note, file=sys.stderr)
     for error in report.errors:
@@ -69,8 +82,9 @@ def _load_and_validate(path: str) -> tuple[Any, int]:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     """``sacdip run input.yaml`` -- the whole pipeline, then the report."""
+    from .errors import SacdipError
     from .io import report as report_module
-    from .pipeline import PipelineError, run
+    from .pipeline import run
 
     parsed, code = _load_and_validate(args.input)
     if code:
@@ -87,7 +101,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     try:
         result = run(parsed, sensitivity=not args.no_sensitivity)
-    except PipelineError as error:
+    except SacdipError as error:
         print("sacdip: " + str(error), file=sys.stderr)
         return 2
 
@@ -122,7 +136,8 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 def _cmd_db(args: argparse.Namespace) -> int:
     """Dispatch ``sacdip db check|info|sites`` (work plan Phase 1)."""
-    from .db import query, schema
+    from .db import query
+    from .errors import SacdipError
 
     try:
         if args.db_action == "check":
@@ -135,7 +150,7 @@ def _cmd_db(args: argparse.Namespace) -> int:
             for site in query.site_ids(args.database, metal=args.metal):
                 print(site)
             return 0
-    except (query.DatabaseError, schema.SchemaError) as exc:
+    except SacdipError as exc:
         print(f"sacdip: {exc}", file=sys.stderr)
         return 2
     raise _Unimplemented(
@@ -292,8 +307,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Entry point for the ``sacdip`` console script.
 
     Returns the process exit code: 0 on success, 1 on a usage error the parser
-    cannot catch, 2 on a sub-command that is not implemented yet.
+    cannot catch, 2 on a sub-command that is not implemented yet or on any
+    :class:`~sacdip.errors.SacdipError` a sub-command did not handle itself.
+
+    The sub-commands catch that family where they can say something useful about
+    it.  The backstop here is what makes the module docstring's promise true
+    regardless: a sub-command added in a later phase cannot reintroduce the
+    traceback by forgetting to catch, which is how ``run`` broke in Phase 5.
     """
+    from .errors import SacdipError
+
     parser = build_parser()
     args = parser.parse_args(argv)
 
@@ -303,7 +326,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         return int(args.func(args) or 0)
-    except _Unimplemented as exc:
+    except (_Unimplemented, SacdipError) as exc:
         print(f"sacdip: {exc}", file=sys.stderr)
         return 2
 

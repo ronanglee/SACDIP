@@ -45,6 +45,7 @@ from typing import Iterable, Mapping, Sequence
 import numpy as np
 from scipy.integrate import trapezoid
 
+from ..errors import SacdipError
 from . import fit as fit_module
 from .extrapolate import BindingEnergy
 from .lineshape import (
@@ -89,7 +90,7 @@ MARGINAL_RESOLUTION_FACTOR: float = 1.2
 DEFAULT_SIGMA_FRACTIONS: tuple[float, ...] = (-0.10, 0.10)
 
 
-class DistributionError(ValueError):
+class DistributionError(SacdipError, ValueError):
     """The distribution cannot be assembled or fitted from the inputs as given."""
 
 

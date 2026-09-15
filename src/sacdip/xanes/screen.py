@@ -45,6 +45,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
+from ..errors import SacdipError
 from ..thermo.formation import FormationEnergy
 from .rfactor import AUTO_SHIFT, RFactorResult, auto_energy_shift
 
@@ -52,7 +53,7 @@ from .rfactor import AUTO_SHIFT, RFactorResult, auto_energy_shift
 DEFAULT_WARN_RATIO: float = 2.0
 
 
-class ScreenError(ValueError):
+class ScreenError(SacdipError, ValueError):
     """The screen cannot be formed from the inputs as given."""
 
 

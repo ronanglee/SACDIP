@@ -19,6 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Sequence
 
+from ..errors import SacdipError
+
 #: The three database roles.  Values are the conventional file names.
 DB_ROLES: dict[str, str] = {
     "xps_clusters": "xps_clusters.db",
@@ -66,11 +68,11 @@ CALC_NATOMS_KEY: str = "calc_natoms"
 MIN_CLUSTER_SIZES: int = 3
 
 
-class SchemaError(ValueError):
+class SchemaError(SacdipError, ValueError):
     """A row does not satisfy the schema of the database it is being written to."""
 
 
-class IntegrityError(ValueError):
+class IntegrityError(SacdipError, ValueError):
     """The set of databases violates a cross-database rule of work plan section 4.4."""
 
 

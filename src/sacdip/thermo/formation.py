@@ -42,6 +42,7 @@ from typing import Mapping, Sequence
 
 from ..constants import CELSIUS_TO_KELVIN, KB_EV_PER_K, STANDARD_TEMPERATURE_K
 from ..db import query, schema
+from ..errors import SacdipError
 from . import nist
 
 #: The ``adsorbate`` value of the row holding a candidate site's bare structure.
@@ -54,7 +55,7 @@ GRAPHENE_REFERENCE: str = "graphene"
 METAL_REFERENCE_SUFFIX: str = "_ref"
 
 
-class FormationError(ValueError):
+class FormationError(SacdipError, ValueError):
     """``performance.db`` lacks a reference or a site row that Eq. 2 needs."""
 
 

@@ -42,6 +42,7 @@ from typing import Sequence
 import numpy as np
 from scipy.optimize import minimize
 
+from ..errors import SacdipError
 from .lineshape import Shape
 
 #: Weights below this are treated as zero when reporting the active support.
@@ -61,7 +62,7 @@ DEFAULT_SLSQP_SEED: int = 20240731
 SOLVERS: tuple[str, ...] = ("exact", "slsqp")
 
 
-class FitError(ValueError):
+class FitError(SacdipError, ValueError):
     """The amplitudes cannot be fitted from the inputs as given."""
 
 

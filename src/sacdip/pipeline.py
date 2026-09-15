@@ -43,6 +43,7 @@ import numpy as np
 
 from .db import link, query, schema
 from .db.link import Candidate, References
+from .errors import SacdipError
 from .input import SacdipInput, candidate_filter_extras
 from .io.spectra import Spectrum, read_spectrum
 from .thermo import formation
@@ -61,7 +62,7 @@ from .xps.extrapolate import BindingEnergy
 MU_N_PERTURBATION: float = 0.05
 
 
-class PipelineError(RuntimeError):
+class PipelineError(SacdipError, RuntimeError):
     """The pipeline cannot proceed on the inputs and data as given."""
 
 
@@ -203,8 +204,16 @@ class PerformanceStage:
         One sentence saying why, for the report.
     missing:
         ``site_id -> the adsorbate states the reaction needs and the database
-        does not have``, for every identified site.  This is the concrete list
-        of calculations that would make step [F] runnable.
+        does not have``, for every identified site.  Measured against the full
+        set the free-energy diagram needs (``clean, OOH, O, OH`` for ORR), not
+        against the smaller set below which nothing at all can be reported:
+        supplying only the latter would leave U_L(4e-) uncomputable, so a list
+        built from it would understate the work.
+    missing_references:
+        The gas reference rows the reaction needs and the ``_ref`` site does not
+        hold -- H2O for ORR in this release.  Separate from ``missing`` because
+        it is absent once for the whole database rather than once per site, and
+        because no number of adsorbate runs substitutes for it.
     solvation:
         ``site_id -> the treatment its performance rows were taken from``, or
         absent when it has none.  Carried because a site without an
@@ -215,6 +224,7 @@ class PerformanceStage:
     available: bool
     reason: str
     missing: Mapping[str, tuple[str, ...]]
+    missing_references: tuple[str, ...]
     solvation: Mapping[str, str]
 
 
@@ -538,11 +548,20 @@ def boltzmann_check(inp: SacdipInput, stage: ScreenStage) -> BoltzmannStage:
 def performance(inp: SacdipInput, stage: ScreenStage) -> PerformanceStage:
     """Step [F]: not implemented -- ORR performance is Phase 6.
 
-    Rather than omit the stage, report what it is waiting for.  For every
-    identified site this lists the adsorbate states ``performance.db`` does not
-    hold, which is the exact set of calculations that would make step [F] run.
+    Rather than omit the stage, report what it is waiting for: for every
+    identified site the adsorbate states ``performance.db`` does not hold, and
+    separately the gas reference rows it does not hold.  Together those are the
+    calculations that would make step [F] run.
+
+    Measured against :data:`~sacdip.db.query.REACTION_ADSORBATES`, the states the
+    free-energy diagram needs, rather than :data:`REACTION_REQUIRED`, the smaller
+    set below which nothing can be reported at all.  The distinction matters
+    here: with ``clean`` and ``OOH`` alone the 2-electron limiting potential
+    follows, but U_L(4e-) is a minimum over four steps and needs ``O`` and ``OH``
+    too, so a list built from ``REACTION_REQUIRED`` would name two calculations
+    where four are wanted.
     """
-    required = query.REACTION_REQUIRED.get(inp.sample.reaction, ())
+    needed = query.REACTION_ADSORBATES.get(inp.sample.reaction, ())
     by_site = {c.site_id: c for c in stage.candidates}
 
     missing: dict[str, tuple[str, ...]] = {}
@@ -551,9 +570,15 @@ def performance(inp: SacdipInput, stage: ScreenStage) -> PerformanceStage:
         candidate = by_site.get(site)
         if candidate is None:
             continue
-        missing[site] = tuple(a for a in required if a not in candidate.performance)
+        missing[site] = tuple(a for a in needed if a not in candidate.performance)
         if candidate.solvation is not None:
             solvation[site] = candidate.solvation
+
+    missing_references = tuple(
+        gas
+        for gas in query.REACTION_REFERENCES.get(inp.sample.reaction, ())
+        if gas not in stage.references
+    )
 
     return PerformanceStage(
         available=False,
@@ -563,6 +588,7 @@ def performance(inp: SacdipInput, stage: ScreenStage) -> PerformanceStage:
             "paper, are complete"
         ),
         missing=missing,
+        missing_references=missing_references,
         solvation=solvation,
     )
 

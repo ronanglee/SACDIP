@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .db import query, schema
+from .errors import SacdipError
 from .io.spectra import SpectrumError, read_spectrum
 from .xps.lineshape import sigma_from_fwhm
 
@@ -64,7 +65,7 @@ AUTO: str = "auto"
 FROM_FWHM: str = "from_fwhm"
 
 
-class InputError(ValueError):
+class InputError(SacdipError, ValueError):
     """The input file cannot be read as a valid ``sacdip`` input."""
 
 
