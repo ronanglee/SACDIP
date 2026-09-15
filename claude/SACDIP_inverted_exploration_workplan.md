@@ -332,7 +332,7 @@ Implements Section 4.4 and prints a table per `site_id`: number of cluster sizes
 
 ### 5.5 First use
 
-Build the three dbs for the nine Pd sites in the paper (`PdN4C`, `PdN4C+1N`, `PdN4C8`, `PdN4C12`, `PdN4CA`, `PdN4CA+1N`, `PdN4CZ`, `PdN4CZ+1N`, `Pd4N3C10`) from `claude_revision/paper_*` (XPS + XANES) and `Z:/asm_orr_rxn/local_structure/nanocluster_formation/data/e_mnxc/Pd/backups/*` (formation energies; `*_sol` files give implicit solvation). Rename to the canonical `site_id`s (`PdN4C` → `PdN4C10`, `Pd4NC_pyridinic` → `Pd4N3C10`, drop the `paper_`/`minus_1_` prefixes). Note the edge sites (`A`/`Z`) use `calc_dir=minus_1` and `PdN4CZ` clusters start at index 2. ORR adsorbate OUTCARs: ask Ronan for the paths (they are under `Z:/asm_orr_rxn/paper1_pt_pd/pd/`); until then the acceptance test only covers identification + stability.
+Build the three dbs for the nine Pd sites in the paper (`PdN4C`, `PdN4C+1N`, `PdN4C8`, `PdN4C12`, `PdN4CA`, `PdN4CA+1N`, `PdN4CZ`, `PdN4CZ+1N`, `Pd4N3C10`) from `claude_revision/paper_*` (XPS + XANES) and `Z:/asm_orr_rxn/local_structure/nanocluster_formation/data/e_mnxc/Pd/backups/*` (formation energies; `*_sol` files give implicit solvation). Rename to the canonical `site_id`s (`PdN4C` → `PdN4C10`, `Pd4NC_pyridinic` → `Pd4N3C10`, drop the `paper_`/`minus_1_` prefixes). Note the edge sites (`A`/`Z`) use `calc_dir=minus_1` and `PdN4CZ` clusters start at index 2. ORR adsorbate OUTCARs: **`asm_orr_rxn/paper1_pt_pd/calcs/normal_algo_Pd`** (Ronan, 2026-09-15), one directory per site holding `ooh_on_pd`, `o_on_pd`, `oh_on_pd` and `h2o2_on_pd`. The energy is **`OUTCAR.RDip`**, which is what the baseline's own per-directory `thermo.py` reads; the modes are in `vibration.txt`. The runs are **solvated** (`LSOL`, `EB_K = 80`) and their settings match the `clean` implicit rows already in the db (BEEF-vdW, ENCUT 600, 3x3x1). Rename as above: `PdN4C` -> `PdN4C10`, `PdN4C+1N` -> `PdN4C10+1N`, `Pd4N3C` -> `Pd4N3C10`, `PdN4CA+1N-2` -> `PdN4CA+1N`. Three caveats -- the bare `OUTCAR` disagrees with `OUTCAR.RDip` by up to 0.124 eV on two runs, `vibration.txt` carries imaginary modes the baseline keeps and section 5.3 drops, and the baseline evaluates at 298.0 K -- are written up in `docs/open_questions.md` item C. No `H2O` reference run is in this tree; that row is still outstanding. Until it exists the acceptance test covers identification + stability only.
 
 Copy the resulting small dbs into `tests/data/` (they are a few MB at most).
 
@@ -582,7 +582,7 @@ Estimated total: 6–8 working days of agent time, excluding waits on Ronan for 
 | # | Question | Default assumed |
 |---|---|---|
 | 1 | Licence for PyPI? | MIT |
-| 2 | Paths of the ORR adsorbate OUTCARs (OOH*, O*, OH*, vacuum + implicit) for the nine Pd sites? | Phase 6 waits; Phases 0–5 proceed |
+| 2 | Paths of the ORR adsorbate OUTCARs (OOH*, O*, OH*, vacuum + implicit) for the nine Pd sites? | **Answered 2026-09-15: `asm_orr_rxn/paper1_pt_pd/calcs/normal_algo_Pd`** (implicit only; see §5.5 and open question C). The `H2O` reference row is still outstanding. |
 | 3 | Should `source_path` in the shipped example dbs be stripped to relative paths? | Yes |
 | 4 | Keep the notebook's +7.8 eV XANES shift as a fixed number in the example, or ship `auto`? | Ship 7.8 in `examples/pdnc/input.yaml`, implement `auto` too |
 | 5 | Sensitivity in v1: coherent ±δ only, or also independent corners and Monte-Carlo? | Coherent ±δ and σ ±10 % only |

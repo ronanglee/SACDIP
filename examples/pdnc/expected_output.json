@@ -1,0 +1,826 @@
+{
+  "input_file": "examples/pdnc/input.yaml",
+  "sample": {
+    "name": "Wang2022_PdNC",
+    "metal": "Pd",
+    "reaction": "orr",
+    "synthesis_temperature_c": 900.0,
+    "experiment_temperature_c": 25.0,
+    "nh3_richness_n": 2.6
+  },
+  "assumptions": {
+    "sample_name": "Wang2022_PdNC",
+    "metal": "Pd",
+    "reaction": "orr",
+    "synthesis_temperature_c": 900.0,
+    "experiment_temperature_c": 25.0,
+    "nh3_richness_n": 2.6,
+    "screening_criterion": "dgf_le_zero",
+    "screening_include": [],
+    "screening_exclude": [],
+    "xanes_energy_shift_ev": 7.8,
+    "xanes_shift_was_auto": false,
+    "xanes_normalisation": "minmax",
+    "rfactor_warn_ratio": 2.0,
+    "xps_core_level": "N1s",
+    "xps_background": "shirley_applied",
+    "xps_reference_peaks_ev": {
+      "pyridinic": 398.2,
+      "graphitic": 400.8
+    },
+    "xps_fit_peak": "pyridinic",
+    "metal_free_reference": {
+      "label": "N-doped pyridinic",
+      "binding_energy_ev": 397.9
+    },
+    "sigma_ev": 0.58,
+    "fwhm_ev": 1.3657956261179505,
+    "sigma_source": "sigma_ev",
+    "lineshape": "gaussian",
+    "gamma_ev": null,
+    "solver": "exact",
+    "be_uncertainty_ev": 0.1,
+    "round_positions_to_ev": 0.1,
+    "min_cluster_sizes": 3
+  },
+  "screen": {
+    "energy_shift_ev": 7.8,
+    "shift_was_auto": false,
+    "passing": [
+      "PdN4C10",
+      "PdN4C10+1N"
+    ],
+    "chemical_potentials_ev": {
+      "mu_c": -7.87109744421875,
+      "mu_metal": -1.96,
+      "mu_n": -5.670674026151644,
+      "mu_h": -4.314441212221755
+    },
+    "gas_free_energies_ev": {
+      "H2": -8.62888242444351,
+      "N2": -16.261115439956377,
+      "NH3": -20.127772243633245
+    },
+    "reference_solvation": "vacuum",
+    "sites": [
+      {
+        "site_id": "PdN4C10",
+        "dg_f_ev": -4.234618370705952,
+        "solvation": "vacuum",
+        "passes": true,
+        "passes_thermodynamic": true,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.002324481190913656,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      },
+      {
+        "site_id": "PdN4C10+1N",
+        "dg_f_ev": -4.201422958773044,
+        "solvation": "vacuum",
+        "passes": true,
+        "passes_thermodynamic": true,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.00220534925985081,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      },
+      {
+        "site_id": "PdN4CA+1N",
+        "dg_f_ev": 2.971846837316477,
+        "solvation": "vacuum",
+        "passes": false,
+        "passes_thermodynamic": false,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.004856750067735536,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      },
+      {
+        "site_id": "PdN4CZ+1N",
+        "dg_f_ev": 3.0325367577509965,
+        "solvation": "vacuum",
+        "passes": false,
+        "passes_thermodynamic": false,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.00328031334851145,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      },
+      {
+        "site_id": "Pd4N3C10",
+        "dg_f_ev": 3.1543274573611804,
+        "solvation": "vacuum",
+        "passes": false,
+        "passes_thermodynamic": false,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.02406199403283765,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      },
+      {
+        "site_id": "PdN4CA",
+        "dg_f_ev": 3.298826365383583,
+        "solvation": "vacuum",
+        "passes": false,
+        "passes_thermodynamic": false,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.004684780877942421,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      },
+      {
+        "site_id": "PdN4CZ",
+        "dg_f_ev": 3.4478816558180867,
+        "solvation": "vacuum",
+        "passes": false,
+        "passes_thermodynamic": false,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.0024070998637661226,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      },
+      {
+        "site_id": "PdN4C12",
+        "dg_f_ev": 4.200136414499596,
+        "solvation": "vacuum",
+        "passes": false,
+        "passes_thermodynamic": false,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.008486100285150623,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      },
+      {
+        "site_id": "PdN4C8",
+        "dg_f_ev": 11.377259278005589,
+        "solvation": "vacuum",
+        "passes": false,
+        "passes_thermodynamic": false,
+        "forced_by_user": false,
+        "excluded_by_user": false,
+        "r_factor": 0.012762494962779113,
+        "r_factor_outlier": false,
+        "n_masked": 0
+      }
+    ]
+  },
+  "binding_energies": [
+    {
+      "site_id": "PdN4C10",
+      "env_label": "n_1s",
+      "env_type": "pyridinic",
+      "excited_element": "N",
+      "core_level": "1s",
+      "e_b_vbm_ev": 398.49531928036373,
+      "slope_vbm_ev": 1.6966662513968886,
+      "r_squared_vbm": 0.10297581782038179,
+      "e_b_epsilon_max_ev": 398.4132024787572,
+      "cluster_sizes": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "natoms": [
+        57,
+        101,
+        157,
+        225
+      ],
+      "e_b_vbm_per_cluster": [
+        398.78346076,
+        398.47759103,
+        398.7794229200001,
+        398.5828757400002
+      ]
+    },
+    {
+      "site_id": "PdN4C10+1N",
+      "env_label": "1_n_1s",
+      "env_type": "pyridinic",
+      "excited_element": "N",
+      "core_level": "1s",
+      "e_b_vbm_ev": 399.08211248646273,
+      "slope_vbm_ev": -4.804492133918341,
+      "r_squared_vbm": 0.36320578072975995,
+      "e_b_epsilon_max_ev": 399.05657182816924,
+      "cluster_sizes": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "natoms": [
+        57,
+        101,
+        157,
+        225
+      ],
+      "e_b_vbm_per_cluster": [
+        398.55734341000004,
+        398.33528124,
+        398.8115635800001,
+        398.8060866599999
+      ]
+    },
+    {
+      "site_id": "PdN4C10+1N",
+      "env_label": "3_n_1s",
+      "env_type": "pyridinic",
+      "excited_element": "N",
+      "core_level": "1s",
+      "e_b_vbm_ev": 399.2721904988489,
+      "slope_vbm_ev": -3.7711526164222726,
+      "r_squared_vbm": 0.20983566462943548,
+      "e_b_epsilon_max_ev": 399.2504716933106,
+      "cluster_sizes": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "natoms": [
+        57,
+        101,
+        157,
+        225
+      ],
+      "e_b_vbm_per_cluster": [
+        398.89693881000005,
+        398.59046677,
+        399.11502870999993,
+        399.05920171000025
+      ]
+    },
+    {
+      "site_id": "PdN4C10+1N",
+      "env_label": "5_n_1s",
+      "env_type": "graphitic",
+      "excited_element": "N",
+      "core_level": "1s",
+      "e_b_vbm_ev": 401.57533636411915,
+      "slope_vbm_ev": -5.645424164165394,
+      "r_squared_vbm": 0.5070763555175916,
+      "e_b_epsilon_max_ev": 401.5531428095664,
+      "cluster_sizes": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "natoms": [
+        57,
+        101,
+        157,
+        225
+      ],
+      "e_b_vbm_per_cluster": [
+        400.93110931,
+        400.77630963999997,
+        401.19943194999996,
+        401.2580836500001
+      ]
+    }
+  ],
+  "distribution": {
+    "fractions_percent": {
+      "PdN4C10": 59.258890992386114,
+      "PdN4C10+1N": 40.7411090076139
+    },
+    "r_squared": 0.9829874827965873,
+    "sigma_ev": 0.58,
+    "fwhm_ev": 1.3657956261179505,
+    "lineshape": "gaussian",
+    "gamma_ev": null,
+    "solver": "exact",
+    "peaks": [
+      {
+        "label": "PdN4C10",
+        "env_label": "n_1s",
+        "env_type": "pyridinic",
+        "e_b_ev": 398.49531928036373,
+        "position_ev": 398.5,
+        "delta_exp_ev": -0.30000000000000004,
+        "reference_peak_ev": 398.2,
+        "is_reference": false,
+        "in_fit": true,
+        "amplitude_percent": 33.33810869351084
+      },
+      {
+        "label": "PdN4C10+1N",
+        "env_label": "1_n_1s",
+        "env_type": "pyridinic",
+        "e_b_ev": 399.08211248646273,
+        "position_ev": 399.09999999999997,
+        "delta_exp_ev": -0.9,
+        "reference_peak_ev": 398.2,
+        "is_reference": false,
+        "in_fit": true,
+        "amplitude_percent": 1.3448605373423905
+      },
+      {
+        "label": "PdN4C10+1N",
+        "env_label": "3_n_1s",
+        "env_type": "pyridinic",
+        "e_b_ev": 399.2721904988489,
+        "position_ev": 399.3,
+        "delta_exp_ev": -1.1,
+        "reference_peak_ev": 398.2,
+        "is_reference": false,
+        "in_fit": true,
+        "amplitude_percent": 21.5754388075191
+      },
+      {
+        "label": "N-doped pyridinic",
+        "env_label": "",
+        "env_type": "pyridinic",
+        "e_b_ev": 397.9,
+        "position_ev": 397.9,
+        "delta_exp_ev": 0.30000000000000004,
+        "reference_peak_ev": 398.2,
+        "is_reference": true,
+        "in_fit": true,
+        "amplitude_percent": 43.74159196162768
+      }
+    ],
+    "reported_peaks": [
+      {
+        "label": "PdN4C10+1N",
+        "env_label": "5_n_1s",
+        "env_type": "graphitic",
+        "e_b_ev": 401.57533636411915,
+        "position_ev": 401.6,
+        "delta_exp_ev": -0.8,
+        "reference_peak_ev": 400.8,
+        "is_reference": false,
+        "in_fit": false
+      }
+    ],
+    "sensitivity": {
+      "one_at_a_time_envelope_percent": {
+        "PdN4C10": [
+          51.43967767477606,
+          66.72868072526454
+        ],
+        "PdN4C10+1N": [
+          33.271319274735454,
+          48.560322325223936
+        ]
+      },
+      "combined_extremes_percent": {
+        "PdN4C10": [
+          46.95840215724985,
+          66.34853129584074
+        ],
+        "PdN4C10+1N": [
+          33.65146870415926,
+          53.04159784275015
+        ]
+      },
+      "independent_extremes_percent": {
+        "PdN4C10": [
+          16.574273412847884,
+          74.70175089464037
+        ],
+        "PdN4C10+1N": [
+          25.298249105359623,
+          83.42572658715213
+        ]
+      },
+      "rows": [
+        {
+          "group": "coherent",
+          "variant": "all peaks shifted -0.10 eV",
+          "shift_ev": -0.1,
+          "sigma_ev": 0.58,
+          "shifts_ev": null,
+          "fractions_percent": {
+            "PdN4C10": 59.959184556593016,
+            "PdN4C10+1N": 40.040815443406984
+          },
+          "r_squared": 0.9859212787849616
+        },
+        {
+          "group": "coherent",
+          "variant": "all peaks shifted +0.10 eV",
+          "shift_ev": 0.1,
+          "sigma_ev": 0.58,
+          "shifts_ev": null,
+          "fractions_percent": {
+            "PdN4C10": 51.43967767477606,
+            "PdN4C10+1N": 48.560322325223936
+          },
+          "r_squared": 0.9768532817761725
+        },
+        {
+          "group": "width",
+          "variant": "sigma 0.522 eV (-10 %, FWHM 1.23 eV)",
+          "shift_ev": 0.0,
+          "sigma_ev": 0.522,
+          "shifts_ev": null,
+          "fractions_percent": {
+            "PdN4C10": 53.61901469369508,
+            "PdN4C10+1N": 46.380985306304915
+          },
+          "r_squared": 0.9640764971036964
+        },
+        {
+          "group": "width",
+          "variant": "sigma 0.638 eV (+10 %, FWHM 1.50 eV)",
+          "shift_ev": 0.0,
+          "sigma_ev": 0.638,
+          "shifts_ev": null,
+          "fractions_percent": {
+            "PdN4C10": 66.72868072526454,
+            "PdN4C10+1N": 33.271319274735454
+          },
+          "r_squared": 0.9924433764312893
+        },
+        {
+          "group": "combined",
+          "variant": "all peaks -0.10 eV and sigma 0.522 eV (-10 %)",
+          "shift_ev": -0.1,
+          "sigma_ev": 0.522,
+          "shifts_ev": null,
+          "fractions_percent": {
+            "PdN4C10": 56.04753288782289,
+            "PdN4C10+1N": 43.952467112177104
+          },
+          "r_squared": 0.9711957614906455
+        },
+        {
+          "group": "combined",
+          "variant": "all peaks -0.10 eV and sigma 0.638 eV (+10 %)",
+          "shift_ev": -0.1,
+          "sigma_ev": 0.638,
+          "shifts_ev": null,
+          "fractions_percent": {
+            "PdN4C10": 66.34853129584074,
+            "PdN4C10+1N": 33.65146870415926
+          },
+          "r_squared": 0.9930025897011369
+        },
+        {
+          "group": "combined",
+          "variant": "all peaks +0.10 eV and sigma 0.522 eV (-10 %)",
+          "shift_ev": 0.1,
+          "sigma_ev": 0.522,
+          "shifts_ev": null,
+          "fractions_percent": {
+            "PdN4C10+1N": 53.04159784275015,
+            "PdN4C10": 46.95840215724985
+          },
+          "r_squared": 0.9510756741468923
+        },
+        {
+          "group": "combined",
+          "variant": "all peaks +0.10 eV and sigma 0.638 eV (+10 %)",
+          "shift_ev": 0.1,
+          "sigma_ev": 0.638,
+          "shifts_ev": null,
+          "fractions_percent": {
+            "PdN4C10": 63.69950335580929,
+            "PdN4C10+1N": 36.300496644190716
+          },
+          "r_squared": 0.9904494373441701
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 -0.10, PdN4C10+1N -0.10, PdN4C10+1N -0.10, N-doped pyridinic -0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            -0.1,
+            -0.1,
+            -0.1,
+            -0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 59.959184556593016,
+            "PdN4C10+1N": 40.040815443406984
+          },
+          "r_squared": 0.9859212787849616
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 -0.10, PdN4C10+1N -0.10, PdN4C10+1N -0.10, N-doped pyridinic +0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            -0.1,
+            -0.1,
+            -0.1,
+            0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10+1N": 83.42572658715213,
+            "PdN4C10": 16.574273412847884
+          },
+          "r_squared": 0.9745975145105628
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 -0.10, PdN4C10+1N -0.10, PdN4C10+1N +0.10, N-doped pyridinic -0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            -0.1,
+            -0.1,
+            0.1,
+            -0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 59.23279986885762,
+            "PdN4C10+1N": 40.76720013114239
+          },
+          "r_squared": 0.9879815908793741
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 -0.10, PdN4C10+1N -0.10, PdN4C10+1N +0.10, N-doped pyridinic +0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            -0.1,
+            -0.1,
+            0.1,
+            0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10+1N": 80.21721612371938,
+            "PdN4C10": 19.782783876280607
+          },
+          "r_squared": 0.976267769092791
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 -0.10, PdN4C10+1N +0.10, PdN4C10+1N -0.10, N-doped pyridinic -0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            -0.1,
+            0.1,
+            -0.1,
+            -0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 59.959184556593016,
+            "PdN4C10+1N": 40.040815443406984
+          },
+          "r_squared": 0.9859212787849616
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 -0.10, PdN4C10+1N +0.10, PdN4C10+1N -0.10, N-doped pyridinic +0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            -0.1,
+            0.1,
+            -0.1,
+            0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10+1N": 63.441112690842814,
+            "PdN4C10": 36.558887309157186
+          },
+          "r_squared": 0.9736947655646332
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 -0.10, PdN4C10+1N +0.10, PdN4C10+1N +0.10, N-doped pyridinic -0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            -0.1,
+            0.1,
+            0.1,
+            -0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 64.23920041414073,
+            "PdN4C10+1N": 35.76079958585926
+          },
+          "r_squared": 0.9869779902923397
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 -0.10, PdN4C10+1N +0.10, PdN4C10+1N +0.10, N-doped pyridinic +0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            -0.1,
+            0.1,
+            0.1,
+            0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10+1N": 61.44737056651341,
+            "PdN4C10": 38.552629433486594
+          },
+          "r_squared": 0.9737358798484335
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 +0.10, PdN4C10+1N -0.10, PdN4C10+1N -0.10, N-doped pyridinic -0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            0.1,
+            -0.1,
+            -0.1,
+            -0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 67.21313088246156,
+            "PdN4C10+1N": 32.78686911753845
+          },
+          "r_squared": 0.9851796816813867
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 +0.10, PdN4C10+1N -0.10, PdN4C10+1N -0.10, N-doped pyridinic +0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            0.1,
+            -0.1,
+            -0.1,
+            0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10+1N": 62.635729319147956,
+            "PdN4C10": 37.36427068085204
+          },
+          "r_squared": 0.9756004910557603
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 +0.10, PdN4C10+1N -0.10, PdN4C10+1N +0.10, N-doped pyridinic -0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            0.1,
+            -0.1,
+            0.1,
+            -0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 74.70175089464037,
+            "PdN4C10+1N": 25.298249105359623
+          },
+          "r_squared": 0.9903294101953788
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 +0.10, PdN4C10+1N -0.10, PdN4C10+1N +0.10, N-doped pyridinic +0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            0.1,
+            -0.1,
+            0.1,
+            0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10+1N": 62.63279819868376,
+            "PdN4C10": 37.36720180131624
+          },
+          "r_squared": 0.9775371116887962
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 +0.10, PdN4C10+1N +0.10, PdN4C10+1N -0.10, N-doped pyridinic -0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            0.1,
+            0.1,
+            -0.1,
+            -0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 67.21313088246156,
+            "PdN4C10+1N": 32.78686911753845
+          },
+          "r_squared": 0.9851796816813867
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 +0.10, PdN4C10+1N +0.10, PdN4C10+1N -0.10, N-doped pyridinic +0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            0.1,
+            0.1,
+            -0.1,
+            0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10+1N": 62.635729319147956,
+            "PdN4C10": 37.36427068085204
+          },
+          "r_squared": 0.9756004910557603
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 +0.10, PdN4C10+1N +0.10, PdN4C10+1N +0.10, N-doped pyridinic -0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            0.1,
+            0.1,
+            0.1,
+            -0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 74.70175089464037,
+            "PdN4C10+1N": 25.298249105359623
+          },
+          "r_squared": 0.9903294101953788
+        },
+        {
+          "group": "independent",
+          "variant": "independent PdN4C10 +0.10, PdN4C10+1N +0.10, PdN4C10+1N +0.10, N-doped pyridinic +0.10",
+          "shift_ev": null,
+          "sigma_ev": 0.58,
+          "shifts_ev": [
+            0.1,
+            0.1,
+            0.1,
+            0.1
+          ],
+          "fractions_percent": {
+            "PdN4C10": 51.43967767477606,
+            "PdN4C10+1N": 48.560322325223936
+          },
+          "r_squared": 0.9768532817761725
+        }
+      ]
+    }
+  },
+  "boltzmann": {
+    "sites": [
+      "PdN4C10",
+      "PdN4C10+1N"
+    ],
+    "synthesis_temperature_c": 900.0,
+    "populations_fraction": {
+      "PdN4C10": 0.5813605403612385,
+      "PdN4C10+1N": 0.41863945963876154
+    },
+    "mu_n_perturbed_fraction": {
+      "+5%": {
+        "PdN4C10": 0.9582339577582198,
+        "PdN4C10+1N": 0.04176604224178019
+      },
+      "-5%": {
+        "PdN4C10+1N": 0.9224625870315781,
+        "PdN4C10": 0.07753741296842183
+      }
+    }
+  },
+  "performance": {
+    "available": false,
+    "reason": "ORR performance is work plan Phase 6 and is not implemented in this release; steps [A]-[E], the identification half of the paper, are complete",
+    "missing_adsorbates": {
+      "PdN4C10": [
+        "OOH"
+      ],
+      "PdN4C10+1N": [
+        "OOH"
+      ]
+    },
+    "solvation": {
+      "PdN4C10": "implicit",
+      "PdN4C10+1N": "implicit"
+    }
+  },
+  "disclosures": [
+    "R-factors are recomputed from the shipped FDMNES output and differ from PDF Table 3 by -7 % to -20 % on seven of the nine sites. Two reproduce (the first and last of the series) and Table 3's top two rows are transposed relative to the data, which PDF Figure 1's x-axis agrees with. Nothing published moves: screening is on Delta G_f <= 0 and the R-factor is reported, never a filter (PDF section 2.1.1). See docs/open_questions.md item B.",
+    "PDF Table 4's Delta_exp for the metal-free reference peak is printed as exactly twice the value the data give against the experimental anchor. The fit uses each peak's position and never its printed Delta_exp, so nothing downstream moves. See docs/open_questions.md item H.",
+    "PDF section 3.1's three-site distribution was not produced by a least-squares fit: it comes from the superseded notebook cell 7, at a wider sigma and with hand-typed amplitudes that are not peak-area fractions. Forcing the third site in through screening.sites.include here returns the fitted result instead, with a resolution warning on the pair the data cannot separate. See docs/open_questions.md item I.",
+    "The extrapolation regresses on N^(-1/2) with N the number of atoms, which is PDF section 2.2's own definition. PDF Table 1 was fitted on the electron count instead and is not reproduced by this package; the optional Table 1 validation set is withdrawn. See docs/open_questions.md item K.",
+    "ORR performance is work plan Phase 6 and is not implemented in this release; steps [A]-[E], the identification half of the paper, are complete."
+  ],
+  "warnings": [
+    "no implicit performance rows; falling back to 'vacuum'. Its free energies are therefore not directly comparable with sites reported under 'implicit'.",
+    "no performance data (OOH missing from performance.db); the site can be identified but its ORR performance will not be reported (work plan rule 4.4.2)",
+    "environment 5_n_1s uses ADF output(s) that contained an ERROR line: cluster 4 valence_hole. The energies were kept (work plan section 5.1) but they are not trustworthy; check them before relying on this environment's extrapolated binding energy.",
+    "environment n_1s uses ADF output(s) that contained an ERROR line: cluster 2 hole, cluster 3 hole. The energies were kept (work plan section 5.1) but they are not trustworthy; check them before relying on this environment's extrapolated binding energy.",
+    "environment n_1s has complete run-type triplets for 2 cluster size(s), below the minimum of 3; its binding energy cannot be extrapolated. Incomplete sizes: {1: ['hole'], 2: ['valence_hole']}",
+    "environment 5-n_1s uses ADF output(s) that contained an ERROR line: cluster 3 hole. The energies were kept (work plan section 5.1) but they are not trustworthy; check them before relying on this environment's extrapolated binding energy.",
+    "environment 5_n_1s uses ADF output(s) that contained an ERROR line: cluster 4 sp. The energies were kept (work plan section 5.1) but they are not trustworthy; check them before relying on this environment's extrapolated binding energy.",
+    "peaks PdN4C10 (398.50 eV) and PdN4C10+1N (399.10 eV) are 0.60 eV apart, just below the 0.60 eV resolution limit at a total FWHM of 1.37 eV (PDF section 3.1). The split between them is determined, but weakly: it is the first quantity a systematic binding-energy error moves.",
+    "peaks PdN4C10 (398.50 eV) and N-doped pyridinic (397.90 eV) are 0.60 eV apart, just below the 0.60 eV resolution limit at a total FWHM of 1.37 eV (PDF section 3.1). The split between them is determined, but weakly: it is the first quantity a systematic binding-energy error moves."
+  ]
+}

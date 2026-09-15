@@ -23,11 +23,25 @@ def data_dir() -> Path:
 def examples_dir() -> Path:
     """The shipped ``examples/pdnc/`` directory.
 
-    The experimental spectra are read from here rather than copied into
-    ``tests/data/``: they are the files a user actually runs against, and a
-    second copy could drift from the shipped one without any test noticing.
+    The experimental spectra *and the three databases* are read from here
+    rather than copied into ``tests/data/``: they are the files a user actually
+    runs against, and a second copy could drift from the shipped one without
+    any test noticing.  ``tests/data/`` keeps only the small parser fixtures --
+    excerpts of raw ADF and FDMNES output that no user ever sees.
     """
     return REPO_ROOT / "examples" / "pdnc"
+
+
+@pytest.fixture(scope="session")
+def db_dir(examples_dir: Path) -> Path:
+    """Where the three shipped ASE databases live.
+
+    Separate from :func:`examples_dir` only so that a test which needs the
+    databases says so; they moved once already (Phase 5, out of ``tests/data/``
+    so that ``sacdip run examples/pdnc/input.yaml`` needs nothing outside
+    ``examples/``) and naming the dependency keeps the next move to one line.
+    """
+    return examples_dir
 
 
 @pytest.fixture(scope="session")

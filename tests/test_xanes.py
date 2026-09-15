@@ -90,24 +90,24 @@ def experimental(examples_dir):
 
 
 @pytest.fixture(scope="module")
-def spectra(data_dir):
+def spectra(db_dir):
     """``{site_id: data dict}`` from the shipped ``xanes_periodic.db``."""
     from ase.db import connect
 
-    db = connect(str(data_dir / "xanes_periodic.db"))
+    db = connect(str(db_dir / "xanes_periodic.db"))
     return {r.key_value_pairs["site_id"]: dict(r.data) for r in db.select()}
 
 
 @pytest.fixture(scope="module")
-def formation_energies(data_dir):
+def formation_energies(db_dir):
     """Delta G_f of the nine sites at the paper's synthesis conditions."""
     potentials = formation.chemical_potentials(
-        data_dir / "performance.db",
+        db_dir / "performance.db",
         metal="Pd",
         nh3_richness_n=NH3_RICHNESS_N,
         synthesis_temperature_c=SYNTHESIS_T_C,
     )
-    return formation.formation_energies(data_dir / "performance.db", potentials)
+    return formation.formation_energies(db_dir / "performance.db", potentials)
 
 
 @pytest.fixture(scope="module")

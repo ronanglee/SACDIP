@@ -1,7 +1,12 @@
 """The command-line interface exists and behaves predictably.
 
-Phase 0 covered the parser and the stubs; Phase 1 added ``sacdip db``, which
-is exercised at the bottom against the shipped Pd databases.
+Phase 0 covered the parser and the stubs; Phase 1 added ``sacdip db``, which is
+exercised in the middle against the shipped Pd databases; Phase 5 wired ``run``
+and ``validate`` to the pipeline, which is exercised at the bottom.
+
+The end-to-end science is asserted in ``test_pipeline_pdnc.py``.  What is
+checked here is the *interface*: exit codes, what lands on stdout and stderr,
+and that a bad input file is refused before anything is computed.
 """
 
 from __future__ import annotations
@@ -45,23 +50,18 @@ def test_no_arguments_prints_help_and_fails(capsys):
     assert "usage: sacdip" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["run", "input.yaml"],
-        ["validate", "input.yaml"],
-    ],
-)
-def test_stubs_exit_two_with_a_message(argv, capsys):
-    """Until the phase that implements them, sub-commands must fail cleanly.
+@pytest.mark.parametrize("command", ["run", "validate"])
+def test_a_missing_input_file_is_reported_not_traced(command, capsys, tmp_path):
+    """A traceback is never the user interface.
 
-    ``db`` left this list in Phase 1; ``run`` and ``validate`` are wired to the
-    pipeline in Phase 5.
+    ``run`` and ``validate`` left the "not implemented" list in Phase 5; what
+    replaces that test is the promise the stub was keeping -- these exit 2 with
+    one readable line rather than raising.
     """
-    assert main(argv) == 2
+    assert main([command, str(tmp_path / "nowhere.yaml")]) == 2
     err = capsys.readouterr().err
-    assert "not implemented" in err
-    assert "build phase" in err
+    assert "input file not found" in err
+    assert "Traceback" not in err
     # The message must not point at the work plan, which is not in the wheel.
     assert "workplan" not in err.lower()
     assert "SACDIP_inverted_exploration_workplan" not in err
@@ -128,13 +128,18 @@ def test_module_invocation_help():
 # --------------------------------------------------------------------------
 
 
+#: The shipped example directory, which since Phase 5 also holds the three
+#: databases: ``sacdip run examples/pdnc/input.yaml`` must need nothing outside
+#: ``examples/``.
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "pdnc"
+
+
 def _pd_dbs():
     """Paths to the three shipped databases, in check order."""
-    data = Path(__file__).resolve().parent / "data"
     return [
-        str(data / "xps_clusters.db"),
-        str(data / "xanes_periodic.db"),
-        str(data / "performance.db"),
+        str(EXAMPLE / "xps_clusters.db"),
+        str(EXAMPLE / "xanes_periodic.db"),
+        str(EXAMPLE / "performance.db"),
     ]
 
 
@@ -167,3 +172,96 @@ def test_db_info_describes_every_column(capsys):
     assert "role performance" in out
     assert "NOT IN SCHEMA" not in out
     assert "energy_ev" in out and "solvation" in out
+
+
+# --------------------------------------------------------------------------
+# `sacdip run` and `sacdip validate` (Phase 5)
+# --------------------------------------------------------------------------
+def test_validate_accepts_the_shipped_example(capsys):
+    assert main(["validate", str(EXAMPLE / "input.yaml")]) == 0
+    assert "valid" in capsys.readouterr().out
+
+
+def test_validate_reports_every_error_at_once(capsys, tmp_path):
+    """One run of the validator, not one error per run.
+
+    A user fixing an input file by trial and error, one message at a time, is a
+    user who will give up; the report carries every error it found.
+    """
+    import yaml
+
+    document = yaml.safe_load((EXAMPLE / "input.yaml").read_text())
+    document["xps"]["file"] = "no_such_spectrum.csv"
+    document["xanes"]["file"] = "no_such_xanes.csv"
+    path = tmp_path / "input.yaml"
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+
+    assert main(["validate", str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "no_such_spectrum.csv" in err
+    assert "no_such_xanes.csv" in err
+
+
+def test_run_refuses_an_input_file_with_errors(capsys, tmp_path):
+    """Running anyway would produce a report whose assumptions are fiction."""
+    import yaml
+
+    document = yaml.safe_load((EXAMPLE / "input.yaml").read_text())
+    document["xps"]["file"] = "no_such_spectrum.csv"
+    path = tmp_path / "input.yaml"
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+
+    assert main(["run", str(path), "-o", str(tmp_path / "out")]) == 2
+    assert "refusing to run" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_an_unknown_key_is_refused_by_name(capsys, tmp_path):
+    """A typo in a key with no default must not read as "absent"."""
+    import yaml
+
+    document = yaml.safe_load((EXAMPLE / "input.yaml").read_text())
+    document["sample"]["synthesis_temperature"] = document["sample"].pop(
+        "synthesis_temperature_c"
+    )
+    path = tmp_path / "input.yaml"
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+
+    assert main(["validate", str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "unknown key" in err
+    assert "synthesis_temperature" in err
+
+
+def test_run_writes_the_report_and_prints_the_distribution(capsys, tmp_path):
+    out = tmp_path / "results"
+    assert main(["run", str(EXAMPLE / "input.yaml"), "-o", str(out), "--no-figures"]) == 0
+    printed = capsys.readouterr().out
+    assert "PdN4C10" in printed
+    assert "fit R^2" in printed
+    assert (out / "result.json").exists()
+    assert (out / "report.md").exists()
+    assert not (out / "figures").exists()
+
+
+def test_no_sensitivity_is_faster_and_says_so(capsys, tmp_path):
+    """Skipping the sweep must leave the report unable to quote a range."""
+    import json
+
+    out = tmp_path / "results"
+    assert (
+        main(
+            [
+                "run",
+                str(EXAMPLE / "input.yaml"),
+                "-o",
+                str(out),
+                "--no-figures",
+                "--no-sensitivity",
+            ]
+        )
+        == 0
+    )
+    document = json.loads((out / "result.json").read_text())
+    assert "sensitivity" not in document["distribution"]
+    assert "--" in (out / "report.md").read_text()

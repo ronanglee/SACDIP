@@ -6,16 +6,25 @@ Three sub-commands::
     sacdip validate input.yaml     # check an input file and its databases
     sacdip db       <action> ...   # inspect the ASE databases
 
-``sacdip db`` is live as of Phase 1; ``run`` and ``validate`` are wired to the
-pipeline in Phase 5 and until then exit with code 2 and an explanatory message.
-``sacdip --help`` and ``sacdip --version`` are fully functional.
+All three are live: ``db`` since Phase 1, ``run`` and ``validate`` since
+Phase 5.
+
+Exit codes are the same for all three: ``0`` on success, ``1`` when the parser
+has nothing to do, and ``2`` on anything the user can fix -- a missing file, an
+input file that does not match its databases, a database that fails the
+integrity rules.  A traceback is never the user interface: every error this
+module knows about is printed as one ``sacdip: ...`` line on stderr.
+
+``sacdip run`` refuses to run an input file that :func:`sacdip.input.validate`
+reports errors for.  The alternative -- running anyway and hoping -- produces a
+report whose assumptions block is a work of fiction.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from typing import Sequence
+from typing import Any, Sequence
 
 from . import __version__
 
@@ -23,7 +32,9 @@ from . import __version__
 #: import the ASE-dependent db package (``sacdip --help`` must stay fast).
 _DB_ROLE_NAMES = ("performance", "xanes_periodic", "xps_clusters")
 
-#: The work plan is not shipped in the wheel, so point users at the project page.
+#: Message for a sub-command the parser accepts and this release cannot serve.
+#: Nothing reaches it on the built phases; it exists so that adding a parser
+#: entry ahead of its implementation fails loudly instead of returning 0.
 _NOT_YET = (
     "'{cmd}' is not implemented in sacdip {version} (build phase {phase} of the "
     "work plan). See https://github.com/rgleeson/sacdip for the release status."
@@ -34,14 +45,79 @@ class _Unimplemented(Exception):
     """Raised by a sub-command stub; converted to exit code 2 in :func:`main`."""
 
 
+def _load_and_validate(path: str) -> tuple[Any, int]:
+    """Return ``(input, exit_code)``; a non-zero code means nothing should run.
+
+    Shared by ``run`` and ``validate`` so the two can never disagree about what
+    a valid input file is.
+    """
+    from .input import InputError, load, validate
+
+    try:
+        parsed = load(path)
+    except InputError as error:
+        print("sacdip: " + str(error), file=sys.stderr)
+        return None, 2
+
+    report = validate(parsed)
+    for note in report.notes:
+        print("sacdip: note: " + note, file=sys.stderr)
+    for error in report.errors:
+        print("sacdip: error: " + error, file=sys.stderr)
+    return parsed, (0 if report.ok else 2)
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
-    raise _Unimplemented(_NOT_YET.format(cmd="sacdip run", version=__version__, phase=5))
+    """``sacdip run input.yaml`` -- the whole pipeline, then the report."""
+    from .io import report as report_module
+    from .pipeline import PipelineError, run
+
+    parsed, code = _load_and_validate(args.input)
+    if code:
+        if parsed is not None:
+            print(
+                "sacdip: refusing to run an input file with errors; fix them or "
+                "run 'sacdip validate' for the full list",
+                file=sys.stderr,
+            )
+        return code
+
+    output_dir = args.output_dir or parsed.output.dir
+    figures = parsed.output.figures and not args.no_figures
+
+    try:
+        result = run(parsed, sensitivity=not args.no_sensitivity)
+    except PipelineError as error:
+        print("sacdip: " + str(error), file=sys.stderr)
+        return 2
+
+    paths = report_module.write(result, output_dir, figures=figures)
+
+    for site, percent in result.distribution.fractions.items():
+        print(site + ": " + format(percent, ".1f") + " %")
+    print(
+        "fit R^2 = " + format(result.distribution.result.r_squared, ".4f")
+        + " over " + str(len(result.screen.result.passing)) + " passing site(s)"
+    )
+    print("report:  " + str(paths.report_md))
+    print("result:  " + str(paths.result_json))
+    for path in paths.figures:
+        print("figure:  " + str(path))
+    if result.warnings:
+        print(
+            str(len(result.warnings)) + " warning(s) and "
+            + str(len(result.disclosures)) + " disclosure(s) are in the report",
+            file=sys.stderr,
+        )
+    return 0
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
-    raise _Unimplemented(
-        _NOT_YET.format(cmd="sacdip validate", version=__version__, phase=5)
-    )
+    """``sacdip validate input.yaml`` -- check the file against its data."""
+    parsed, code = _load_and_validate(args.input)
+    if code == 0:
+        print(str(args.input) + ": valid")
+    return code
 
 
 def _cmd_db(args: argparse.Namespace) -> int:
@@ -164,6 +240,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_run.add_argument(
         "--no-figures", action="store_true", help="override output.figures: false"
+    )
+    p_run.add_argument(
+        "--no-sensitivity",
+        action="store_true",
+        help=(
+            "skip the PDF section 3.1 sensitivity sweep; the report can then "
+            "give no range for the distribution"
+        ),
     )
     p_run.set_defaults(func=_cmd_run)
 

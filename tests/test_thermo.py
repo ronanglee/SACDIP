@@ -54,9 +54,9 @@ BOLTZMANN_TWO_SITE = {"PdN4C10": 58.1, "PdN4C10+1N": 41.9}
 
 
 @pytest.fixture(scope="module")
-def perf(data_dir):
+def perf(db_dir):
     """Path to the shipped Pd ``performance.db``."""
-    return data_dir / "performance.db"
+    return db_dir / "performance.db"
 
 
 @pytest.fixture(scope="module")

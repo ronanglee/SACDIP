@@ -4,11 +4,13 @@ Work plan section 8 lists five; this file tracks their live status plus what the
 Phase 1 build and its QA review turned up. Items marked **blocking** stop a named
 phase from reproducing a published number.
 
-**C's convention half is closed** by your ruling of 15 Sep 2026: the CHE
-references liquid water, at the vapour saturation pressure. **C's data half is
-not, and is the only thing still blocking a phase** -- `performance.db` has no
-`OOH`/`O`/`OH` rows and Phase 6 cannot run without them. Phases 2-5 do not touch
-either half.
+**C is closed on both halves.** The convention was ruled on 15 Sep 2026 (the
+CHE references liquid water, at the vapour saturation pressure); the data half
+was answered the same day when you pointed at
+`asm_orr_rxn/paper1_pt_pd/calcs/normal_algo_Pd`. The runs are there, they read,
+and their settings match the `clean` rows already in `performance.db`. **Phase 6
+is unblocked**; what it inherits, including three things worth your eye before
+it starts, is in C below. Phases 2-5 do not touch either half.
 
 **Phase 4's four items, H, I, J and K, are closed by your ruling of
 15 Sep 2026** ("go with your recommendations"). Each is kept below with what was
@@ -26,13 +28,12 @@ R-factor is the acceptance criterion, and PDF Table 3 is not. Details below.
 
 ## Blocking
 
-### C. ORR adsorbate OUTCARs and the CHE water reference — **half closed, half still blocking**
+### C. ORR adsorbate OUTCARs and the CHE water reference — **closed, 15 Sep 2026**
 
-Your ruling of 15 Sep 2026 closes the **convention** half. The **data** half is
-not something a ruling can close: `performance.db` still has no `OOH`, `O` or
-`OH` rows, and Phase 6 cannot run without them. They are believed to be
-somewhere under `asm_orr_rxn/paper1_pt_pd/pd/`; **this is the one thing still
-needed from you.**
+Your ruling of 15 Sep 2026 closed the **convention** half. Later the same day
+you closed the **data** half by naming the directory:
+`asm_orr_rxn/paper1_pt_pd/calcs/normal_algo_Pd`. It was surveyed at the end of
+Phase 5 and the findings are under "What Phase 6 inherits" below.
 
 #### The convention: reference H2O as **liquid**, at the vapour-equilibrium pressure
 
@@ -95,6 +96,59 @@ and its adsorbate correction is `zpe + u - Ts` from the harmonic frequencies at
 - The Phase 6 QA gate carries the convention and the +0.0861 eV/H2O figure, so a
   silent switch to 1 bar is a gate failure rather than a 0.17 eV drift nobody
   notices.
+
+Phases 1-5 are unaffected: identification and stability need none of this.
+
+#### What Phase 6 inherits from `calcs/normal_algo_Pd` (surveyed 15 Sep 2026)
+
+**The data is there and it is consistent with what is already in the database.**
+Eighteen site directories, each holding `ooh_on_pd`, `o_on_pd`, `oh_on_pd` and
+`h2o2_on_pd`. Every OUTCAR that Phase 6 needs for the two identified sites reads
+with `ase.io.read`, with the expected formulas and atom counts (the 63-atom slab
+plus the adsorbate). The site names map onto the canonical `site_id`s the same
+way the XPS and XANES trees did: `PdN4C` -> `PdN4C10`, `PdN4C+1N` ->
+`PdN4C10+1N`, `Pd4N3C` -> `Pd4N3C10`, `PdN4CA+1N-2` -> `PdN4CA+1N`.
+
+**The settings match**, which is the thing that could have sunk this. The
+adsorbate INCARs are `GGA = bf` with `LUSE_VDW`, `ENCUT = 600`, a 3x3x1
+Monkhorst-Pack mesh, `LSOL = .TRUE.` and `EB_K = 80` -- identical to the
+`solvation: implicit` `clean` rows already in `performance.db` (`OUTCAR.opt_sol`,
+same functional, cut-off, mesh and `eb_k`). So an adsorption energy can be formed
+without mixing two calculation setups, which is what made the `dg_h2 = -7.124`
+finding worth writing up in the first place. **The ORR runs are solvated**, so
+Phase 6's default `solvation` for this sample is `implicit`, and both identified
+sites have an implicit `clean` row.
+
+**Three things to look at before Phase 6 writes a row.** None blocks it; all
+three change a number.
+
+1. **Which OUTCAR is the energy.** Each directory holds `OUTCAR`,
+   `OUTCAR.preSP`, `OUTCAR.preRDip`, `OUTCAR.RDip` and `OUTCAR.vib`. The
+   baseline's own `thermo.py`, sitting in each directory, reads **`OUTCAR.RDip`**
+   -- so that is the defensible default. But the bare `OUTCAR` disagrees with it
+   by up to **0.124 eV** (`PdN4C+1N/ooh_on_pd`: -493.619 vs -493.743;
+   `PdN4C/o_on_pd`: -486.719 vs -486.820), and on the other six it agrees to
+   under a meV. A 0.124 eV difference in `ooh_on_pd` moves `U_L(2e-)` by the
+   same amount, so this is not a detail. `PdN4C+1N/oh_on_pd/OUTCAR` is also
+   truncated and unreadable, while its `OUTCAR.RDip` reads -- another point for
+   `OUTCAR.RDip`, but the disagreement should be understood rather than routed
+   around.
+2. **`vibration.txt` keeps its imaginary modes.** `PdN4C/ooh_on_pd` has a
+   `6.6i` meV mode, and the baseline `thermo.py` strips the `i` and treats it as
+   a real 6.6 meV mode. Work plan section 5.3 says to **drop imaginary modes with
+   a warning**, which is what Phase 6 will do; the two therefore will not agree
+   to the last meV, and the report will say so.
+3. **The baseline evaluates at 298.0 K, not 298.15 K.** `thermo.py` hard-codes
+   `kT = 0.02568` eV, which is 298.0 K; 298.15 K gives 0.0256926. Phase 6
+   evaluates at `sample.experiment_temperature_c` and will not reproduce the
+   baseline's last decimal for that reason alone.
+
+**What is still missing is only the H2O reference row**, and it was always going
+to be: it must share these calculation settings, and no `H2O` run was found in
+this tree. Phase 6 needs either such a run or your instruction to take the water
+reference from elsewhere and to state that in the report. A `h2o2_on_pd` run
+exists for every site, which the work plan did not anticipate and which the 2e-
+leg can use directly rather than through the CHE.
 
 Phases 1-5 are unaffected: identification and stability need none of this.
 

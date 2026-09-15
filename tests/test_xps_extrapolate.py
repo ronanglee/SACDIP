@@ -59,12 +59,12 @@ PASSING = ("PdN4C10", "PdN4C10+1N")
 
 
 @pytest.fixture(scope="module")
-def candidates(data_dir):
+def candidates(db_dir):
     """The nine Pd candidates joined across the three shipped databases."""
     found, _ = link.resolve_candidates(
-        data_dir / "xps_clusters.db",
-        data_dir / "xanes_periodic.db",
-        data_dir / "performance.db",
+        db_dir / "xps_clusters.db",
+        db_dir / "xanes_periodic.db",
+        db_dir / "performance.db",
     )
     return found
 
@@ -278,7 +278,7 @@ def test_grouping_by_environment_type_separates_the_graphitic_peak(passing_energ
 
 
 def test_the_regressor_variable_is_the_atom_count_not_the_electron_count(
-    passing_energies, data_dir
+    passing_energies, db_dir
 ):
     """PDF Eqs. 6-7: "where N is the number of atoms" -- not the sum of Z.
 
@@ -302,7 +302,7 @@ def test_the_regressor_variable_is_the_atom_count_not_the_electron_count(
     """
     from ase.db import connect
 
-    with connect(data_dir / "xps_clusters.db") as db:
+    with connect(db_dir / "xps_clusters.db") as db:
         electrons: dict[tuple[str, int], int] = {}
         atom_counts: dict[tuple[str, int], int] = {}
         for row in db.select():

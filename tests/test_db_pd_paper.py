@@ -83,12 +83,12 @@ def _graphene_row(perf):
 
 
 @pytest.fixture(scope="module")
-def dbs(data_dir):
+def dbs(db_dir):
     """Paths to the three shipped Pd databases."""
     return (
-        data_dir / "xps_clusters.db",
-        data_dir / "xanes_periodic.db",
-        data_dir / "performance.db",
+        db_dir / "xps_clusters.db",
+        db_dir / "xanes_periodic.db",
+        db_dir / "performance.db",
     )
 
 

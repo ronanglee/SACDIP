@@ -64,11 +64,11 @@ def experimental(examples_dir):
 
 
 @pytest.fixture(scope="module")
-def candidates(data_dir):
+def candidates(db_dir):
     found, _ = link.resolve_candidates(
-        data_dir / "xps_clusters.db",
-        data_dir / "xanes_periodic.db",
-        data_dir / "performance.db",
+        db_dir / "xps_clusters.db",
+        db_dir / "xanes_periodic.db",
+        db_dir / "performance.db",
     )
     return found
 

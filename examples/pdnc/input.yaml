@@ -1,0 +1,86 @@
+# The published Pd-N-C case of Gleeson et al., ChemSusChem 2026, 19:e71026
+# (DOI 10.1002/cssc.71026), as one sacdip input file.
+#
+#   sacdip validate examples/pdnc/input.yaml
+#   sacdip run      examples/pdnc/input.yaml
+#
+# Every path below is relative to this file, so the directory can be copied
+# anywhere and still run.  Every number below is a property of this sample or
+# of this measurement: none of them is built into the package.
+
+sacdip_version: 1
+
+sample:
+  name: Wang2022_PdNC
+  metal: Pd
+  reaction: orr
+  # T in Eq. 3 (mu_N), in the gas free energies G(T) behind mu_N and mu_H, and
+  # in Eq. 10 (Boltzmann).  This is the pyrolysis temperature, not the cell's.
+  synthesis_temperature_c: 900
+  # T of the electrochemical experiment.  Every performance free energy is
+  # evaluated here (work plan Phase 6).  No module may default it.
+  experiment_temperature_c: 25
+  # Eq. 3's adjustable NH3 richness.  n > 2 is NH3-rich synthesis; d(dG_f)/dn
+  # is about -0.95 eV per unit, so this is a sensitive knob.
+  nh3_richness_n: 2.6
+
+xps:
+  # Two columns, binding energy in eV and intensity.  This is the Shirley-
+  # corrected, deconvoluted pyridinic N 1s component of Wang et al.
+  file: wang_et_al_xps_pyridinic_background_corrected.csv
+  core_level: N1s
+  background: shirley_applied
+  # Experimental anchors, one per env_type among the candidates.  Delta_exp is
+  # measured against these (PDF Table 4).
+  reference_peaks:
+    pyridinic: 398.2
+    graphitic: 400.8
+  fit_peak: pyridinic
+  # The metal-free peak: fitted with the rest, then removed and the metal sites
+  # renormalised (PDF section 3.1 -- metal-free N-doped pyridinic sites are
+  # inactive in acidic media).
+  metal_free_reference:
+    label: N-doped pyridinic
+    binding_energy_ev: 397.9
+  # From the FWHM of the Shirley-corrected experimental Pd-N peak: 1.37 eV
+  # FWHM, i.e. sigma = 0.58 eV (PDF section 3.1).
+  sigma_ev: 0.58
+  lineshape: gaussian
+  solver: exact
+  be_uncertainty_ev: 0.1
+  # The paper rounds Delta_exp to 0.1 eV and rebuilds the absolute position
+  # from it; set this to null to fit the unrounded intercepts instead.
+  round_positions_to_ev: 0.1
+
+xanes:
+  # Measured Pd K-edge, energies relative to the edge.
+  file: wang_exp_vals.csv
+  edge: Pd-K
+  # Calibration of the calculated edge onto the measured one, chosen on the
+  # most stable structure.  Write "auto" to have it fitted instead; it comes
+  # back within 0.2 eV of this value.
+  energy_shift_ev: 7.8
+  normalisation: minmax
+  # A passing site whose R-factor exceeds this multiple of the best passing
+  # R-factor is flagged in the report.  It never removes a site.
+  rfactor_warn_ratio: 2.0
+
+screening:
+  # dG_f <= 0 eV, the published criterion and the only one in v1.
+  criterion: dgf_le_zero
+  sites:
+    # include is ADDITIVE: it forces a site into the passing set without
+    # removing the sites that passed on their own.  [PdN4CZ] gives the paper's
+    # three-site sensitivity case.
+    include: []
+    exclude: []
+
+databases:
+  xps_clusters: xps_clusters.db
+  xanes_periodic: xanes_periodic.db
+  performance: performance.db
+  candidate_filter: {metal: Pd}
+
+output:
+  dir: results
+  figures: true
