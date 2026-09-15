@@ -721,12 +721,31 @@ def load(path: str | Path) -> SacdipInput:
     Raises
     ------
     InputError
-        If the file does not exist or does not parse.
+        If the file does not exist, cannot be read, is not UTF-8, or does not
+        parse.  The last three are wrapped rather than allowed to surface as
+        ``IsADirectoryError`` / ``UnicodeDecodeError``: each is something the
+        user can fix, and ``cli.py`` promises those arrive as one
+        ``sacdip: ...`` line rather than a traceback.
     """
     p = Path(path)
     if not p.exists():
         raise InputError("input file not found: " + str(p))
-    return loads(p.read_text(encoding="utf-8"), source=p)
+    if p.is_dir():
+        raise InputError(
+            "input path is a directory, not a file: " + str(p)
+            + "; name the input file inside it"
+        )
+    try:
+        text = p.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise InputError(
+            "input file is not valid UTF-8: " + str(p) + " (" + str(error) + ")"
+        ) from error
+    except OSError as error:
+        raise InputError(
+            "input file cannot be read: " + str(p) + " (" + str(error) + ")"
+        ) from error
+    return loads(text, source=p)
 
 
 def candidate_filter_extras(inp: SacdipInput) -> dict[str, Any]:

@@ -463,8 +463,14 @@ def test_every_error_is_a_sacdip_error(name):
     ``_cmd_run`` caught only ``PipelineError``.
 
     Checked on the imported classes rather than on the source text, so that
-    inheriting through an intermediate (``IntegrityError`` via ``SchemaError``)
-    counts, and a base renamed in one place cannot pass by spelling.
+    inheriting through an intermediate counts and a base renamed in one place
+    cannot pass by spelling.  Every class here happens to inherit directly
+    today: ``IntegrityError`` looked like an intermediate case and is not -- it
+    is a *sibling* of ``SchemaError``, which is how this guard caught it.
+
+    What this cannot see is an exception the package lets through without
+    wrapping, such as ``sqlite3.DatabaseError`` from a corrupt database file.
+    ``test_cli.py`` covers those from the outside, by exit code.
     """
     import importlib
 

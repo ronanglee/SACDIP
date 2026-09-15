@@ -317,3 +317,62 @@ def test_run_exits_two_when_the_overrides_empty_the_passing_set(capsys, tmp_path
     assert "Traceback" not in err
     assert "nothing passes the screen" in err
     assert not (tmp_path / "out").exists()
+
+
+# ---------------------------------------------------------------------------
+# Malformed artefacts reach the user as a message, not a traceback
+# ---------------------------------------------------------------------------
+def _corrupt_db(tmp_path: Path) -> Path:
+    """An input directory whose xps_clusters.db is a truncated copy."""
+    path = _example_copy(tmp_path, lambda doc: None)
+    good = (tmp_path / "xps_clusters.db").read_bytes()
+    (tmp_path / "xps_clusters.db").write_bytes(good[: len(good) // 3])
+    return path
+
+
+def _directory_as_input(tmp_path: Path) -> Path:
+    """A directory where the input file should be."""
+    (tmp_path / "somewhere").mkdir()
+    return tmp_path / "somewhere"
+
+
+def _not_utf8(tmp_path: Path) -> Path:
+    """An input file that is not valid UTF-8."""
+    path = tmp_path / "input.yaml"
+    path.write_bytes(b"sample:\n  name: caf\xe9\n")
+    return path
+
+
+@pytest.mark.parametrize(
+    "make, marker",
+    [
+        (_corrupt_db, "xps_clusters.db"),
+        (_directory_as_input, "directory"),
+        (_not_utf8, "UTF-8"),
+    ],
+    ids=["corrupt-database", "directory-as-input", "not-utf8"],
+)
+def test_a_malformed_artefact_is_a_message_not_a_traceback(
+    capsys, tmp_path, make, marker
+):
+    """``cli.py`` promises exit 2 and one line for anything a user can fix.
+
+    These three arrive from outside the package -- ``sqlite3.DatabaseError``
+    from a corrupt ``.db``, ``IsADirectoryError``, ``UnicodeDecodeError`` -- so
+    ``test_hygiene.test_every_error_is_a_sacdip_error`` cannot see them: it
+    checks the classes ``sacdip`` defines, and these are not among them.  They
+    are wrapped at the two places they enter (``db.query.connect`` /
+    ``iter_rows`` and ``input.load``) and checked here from the outside, by exit
+    code, which is the only view that proves the promise.
+
+    A corrupt shipped database is the likeliest way a new user meets this
+    package -- a partial copy, an interrupted download, an unresolved git-lfs
+    pointer -- so it must not answer with a stack trace.
+    """
+    path = make(tmp_path)
+
+    assert main(["validate", str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "Traceback" not in err
+    assert marker in err
+    assert "sacdip: " in err

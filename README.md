@@ -187,7 +187,11 @@ and the ADF total system charge as `system_charge_e`.
 
 ## What a run produces
 
-`output.dir` is filled with
+`output.dir` is filled with the files below. Like every path in the input file, it
+resolves **against the input file, not the working directory** — so
+`sacdip run examples/pdnc/input.yaml` writes to `examples/pdnc/results/`, wherever
+you started it. That is what makes an input directory a movable unit; pass `-o` to
+send the output somewhere else.
 
 | file | what it is |
 |---|---|

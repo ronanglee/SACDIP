@@ -12,6 +12,7 @@ by geometry; the ``site_id`` string is the only link between the databases
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
@@ -83,21 +84,46 @@ class Row:
         return str(self.kvp["site_id"])
 
 
+#: Exceptions a malformed database file raises from inside ASE or sqlite3.
+#: Wrapped as :class:`DatabaseError` because a corrupt or truncated ``.db`` is
+#: something the user can fix -- a partial copy, an interrupted download, a
+#: git-lfs pointer left unresolved -- and ``cli.py`` promises those arrive as
+#: one ``sacdip: ...`` line rather than a traceback.  This class of failure is
+#: invisible to ``test_every_error_is_a_sacdip_error``, which can only see the
+#: classes the package itself defines.
+#:
+#: Deliberately only ``sqlite3.DatabaseError`` -- the base of every "this is not
+#: a usable database" error, ``OperationalError`` included.  A truncated file
+#: gives "database disk image is malformed" and a non-database gives "file is
+#: not a database", both from this class.  Widening it to ``ValueError`` or
+#: ``KeyError`` would swallow genuine bugs in ASE or in the selection string and
+#: report them as a corrupt file, which is the opposite of useful.
+_UNREADABLE = sqlite3.DatabaseError
+
+
 def connect(path: str | Path):
     """Open an ASE database for reading.
 
     Raises
     ------
     DatabaseError
-        If the file does not exist.  ASE would otherwise create an empty
-        database silently, which turns a typo into an empty result set.
+        If the file does not exist, is a directory, or is not a readable ASE
+        database.  ASE would otherwise create an empty database silently, which
+        turns a typo into an empty result set.
     """
     from ase.db import connect as ase_connect
 
     p = Path(path)
     if not p.exists():
         raise DatabaseError("database not found: " + str(p))
-    return ase_connect(str(p), use_lock_file=False)
+    if p.is_dir():
+        raise DatabaseError("database path is a directory, not a file: " + str(p))
+    try:
+        return ase_connect(str(p), use_lock_file=False)
+    except _UNREADABLE as error:
+        raise DatabaseError(
+            str(p) + " is not a readable ASE database (" + str(error) + ")"
+        ) from error
 
 
 def iter_rows(
@@ -126,7 +152,14 @@ def iter_rows(
     db = connect(path)
     clauses = {k: v for k, v in selection.items() if v is not None}
     query = ",".join(str(k) + "=" + str(v) for k, v in clauses.items())
-    for ase_row in db.select(query or None):
+    # ASE opens lazily, so a corrupt file raises here rather than in connect().
+    try:
+        ase_rows = list(db.select(query or None))
+    except _UNREADABLE as error:
+        raise DatabaseError(
+            str(Path(path)) + " could not be read (" + str(error) + ")"
+        ) from error
+    for ase_row in ase_rows:
         yield _to_row(ase_row, with_atoms=with_atoms, with_data=with_data)
 
 
