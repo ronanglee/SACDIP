@@ -480,19 +480,68 @@ def test_every_site_has_a_vacuum_clean_energy(dbs):
         assert "clean" in by_site[site_id]["vacuum"]
 
 
-def test_three_sites_have_no_solvated_calculation(dbs):
-    """A real gap in the data, not a build failure; Phase 6 must report it."""
+def test_three_sites_have_no_solvated_clean_calculation(dbs):
+    """A real gap in the data, not a build failure; Phase 6 must report it.
+
+    Measured on the ``clean`` slab specifically.  Since the ORR adsorbates
+    arrived (Ronan, 2026-09-15) every site has *some* implicit row, because the
+    adsorbate runs are all solvated -- so asking "does this site have an
+    implicit row at all" no longer finds the gap.  What is missing for these
+    three is the solvated bare slab, and that is the half that matters: without
+    it no adsorption energy can be formed for them at all.
+    """
     _, _, perf = dbs
     by_site = query.select_performance_by_solvation(perf)
-    without = sorted(s for s in NINE_SITES if "implicit" not in by_site[s])
+    without = sorted(
+        site for site in NINE_SITES
+        if "clean" not in by_site[site].get("implicit", {})
+    )
     assert without == ["Pd4N3C10", "PdN4C12", "PdN4C8"]
 
 
-def test_a_site_without_implicit_rows_falls_back_to_vacuum_and_warns(candidates):
+def test_every_site_with_adsorbates_can_pair_them_with_a_clean_slab(dbs):
+    """dG(ads) = G(ads) - G(clean) is only meaningful at one solvation.
+
+    Work plan section 7's Phase 6 gate calls mixing vacuum and implicit rows a
+    defect.  The adsorbate runs are all implicit, so a site whose only clean row
+    is vacuum cannot form an adsorption energy without committing exactly that
+    -- and the three sites in the test above are precisely those.  Recorded here
+    so Phase 6 inherits the list as an assertion rather than as a comment.
+
+    **Both identified sites pair cleanly**, so the paper's own conclusion is not
+    touched by this gap.
+    """
+    _, _, perf = dbs
+    by_site = query.select_performance_by_solvation(perf)
+
+    pairable, unpairable = [], []
+    for site in NINE_SITES:
+        wanted = {sv for sv, ads in by_site[site].items() if "OOH" in ads}
+        available = {sv for sv, ads in by_site[site].items() if "clean" in ads}
+        (pairable if wanted <= available else unpairable).append(site)
+
+    assert sorted(unpairable) == ["Pd4N3C10", "PdN4C12", "PdN4C8"]
+    assert "PdN4C10" in pairable
+    assert "PdN4C10+1N" in pairable
+
+
+def test_a_site_whose_clean_slab_is_vacuum_only_still_reports_its_solvation(
+    candidates,
+):
+    """PdN4C8 has implicit adsorbates and a vacuum-only clean slab.
+
+    Before the ORR rows arrived it had no implicit row at all and the resolver
+    fell back to vacuum with a warning.  Now the preferred solvation is
+    ``implicit``, because implicit rows exist -- but the *clean* slab it would
+    have to be measured against is vacuum.  The fallback warning is therefore
+    gone, and the guard that replaces it is
+    ``test_every_site_with_adsorbates_can_pair_them_with_a_clean_slab``.
+    """
     sites, _ = candidates
     candidate = next(c for c in sites if c.site_id == "PdN4C8")
-    assert candidate.solvation == "vacuum"
-    assert any("falling back to" in w for w in candidate.warnings)
+    assert candidate.solvation == "implicit"
+    assert {"OOH", "O", "OH"} <= set(candidate.performance)
+    assert not any("falling back to" in w for w in candidate.warnings)
 
 
 def test_a_site_with_implicit_rows_uses_them(candidates):
@@ -504,11 +553,13 @@ def test_a_site_with_implicit_rows_uses_them(candidates):
 
 def test_requesting_a_solvation_never_falls_back(dbs):
     """Asked for implicit, a site that has none gets no rows, not vacuum ones."""
-    sites, _ = link.resolve_candidates(*dbs, metal="Pd", solvation="implicit")
+    sites, _ = link.resolve_candidates(*dbs, metal="Pd", solvation="vacuum")
     candidate = next(c for c in sites if c.site_id == "PdN4C8")
-    assert candidate.performance == {}
-    assert candidate.solvation is None
-    assert any("was not asked for" in w for w in candidate.warnings)
+    # The ORR adsorbates are implicit only, so a vacuum request gets the clean
+    # slab and nothing else -- never an implicit row quietly standing in.
+    assert set(candidate.performance) == {"clean"}
+    assert candidate.solvation == "vacuum"
+    assert all(r["solvation"] == "vacuum" for r in candidate.performance.values())
 
 
 def test_solvated_rows_record_the_vaspsol_screening_parameter(dbs):
@@ -556,10 +607,25 @@ def test_the_k_point_mesh_is_recorded_where_the_kpoints_file_survives(dbs):
         if "kpoints" in r.kvp
     }
     without = set(NINE_SITES) - with_mesh
-    assert without == {"PdN4C8"}
+    # Every site now has *some* row with a mesh, because the ORR adsorbate runs
+    # all kept their KPOINTS.  The gap is on the clean slab of PdN4C8, whose
+    # backup has no KPOINTS file, so that is where it is measured.
+    assert without == set()
+    clean_without = {
+        r.site_id
+        for r in query.read_rows(perf, with_data=False)
+        if str(r["adsorbate"]) == "clean" and "kpoints" not in r.kvp
+    }
+    assert clean_without == {"PdN4C8"}
     for row in query.read_rows(perf, with_data=False):
-        if "kpoints" in row.kvp:
-            assert str(row["kpoints"]).split() == ["3", "3", "1"]
+        if "kpoints" not in row.kvp:
+            continue
+        if row.get("geometry") is not None:
+            # An isolated molecule is sampled at Gamma and nowhere else; a
+            # 3x3x1 mesh on one would mean it had been treated as periodic.
+            assert str(row["kpoints"]).split() == ["1", "1", "1"], row.kvp
+        else:
+            assert str(row["kpoints"]).split() == ["3", "3", "1"], row.kvp
 
 
 def test_the_reference_rows_carry_the_chemical_potentials(dbs):
@@ -570,7 +636,7 @@ def test_the_reference_rows_carry_the_chemical_potentials(dbs):
         for r in query.read_rows(perf)
         if r.site_id == schema.REFERENCE_SITE_ID
     }
-    assert sorted(references) == ["H2", "N2", "NH3", "Pd_ref", "graphene"]
+    assert sorted(references) == ["H2", "H2O", "N2", "NH3", "Pd_ref", "graphene"]
     assert float(references["Pd_ref"]["energy_ev"]) == pytest.approx(-1.96)
     assert float(references["H2"]["energy_ev"]) == pytest.approx(-7.178)
     assert float(references["N2"]["energy_ev"]) == pytest.approx(-13.935)
@@ -735,21 +801,65 @@ def test_only_the_two_published_sites_pass_the_formation_screen(dbs):
     assert ordered[-1] == "PdN4C8"
 
 
-def test_no_site_has_orr_adsorbate_rows_yet(dbs):
-    """Open question 2; Phase 6 waits on the OOH*/O*/OH* OUTCARs."""
+def test_every_site_has_the_three_orr_adsorbate_rows(dbs):
+    """The OOH*/O*/OH* rows Ronan supplied on 2026-09-15, one set per site.
+
+    The inverse of the test this replaces, which asserted that the database held
+    ``clean`` and nothing else.  All nine sites are covered even though only two
+    were identified: the screen decides what is reported, not what is stored,
+    and a database that held only the identified sites could never be used to
+    check the screen.
+    """
     _, _, perf = dbs
-    adsorbates = {
-        str(r["adsorbate"])
-        for r in query.read_rows(perf, with_data=False)
-        if r.site_id != schema.REFERENCE_SITE_ID
-    }
-    assert adsorbates == {"clean"}
+    by_site: dict[str, set[str]] = {}
+    for row in query.read_rows(perf, with_data=False):
+        if row.site_id == schema.REFERENCE_SITE_ID:
+            continue
+        by_site.setdefault(row.site_id, set()).add(str(row["adsorbate"]))
+    assert sorted(by_site) == sorted(NINE_SITES)
+    for site, adsorbates in by_site.items():
+        assert {"clean", "OOH", "O", "OH"} == adsorbates, site
 
 
-def test_no_candidate_is_performance_ready_and_all_say_why(candidates):
+def test_every_orr_adsorbate_row_carries_its_vibrational_modes(dbs):
+    """Without the modes the harmonic correction cannot be re-derived at T.
+
+    Work plan section 4.3 has the runtime recompute every correction at the
+    input temperature from ``vib_energies_ev``, falling back to the cached
+    ``dg_corr_ev`` only when the modes are absent.  A row that arrived without
+    them would take that fallback silently and be frozen at build time.
+    """
+    _, _, perf = dbs
+    for row in query.read_rows(perf):
+        if row.site_id == schema.REFERENCE_SITE_ID:
+            continue
+        if str(row["adsorbate"]) == "clean":
+            continue
+        modes = row.data.get(schema.PERFORMANCE_DATA_VIB_KEY)
+        assert modes is not None and len(modes) > 0, row.site_id
+        assert all(float(m) > 0.0 for m in modes), row.site_id
+
+
+def test_the_identified_sites_are_performance_ready_and_the_rest_say_why(
+    candidates,
+):
+    """Both identified sites are ready; the three unsolvated ones say why.
+
+    ``performance_ready`` asks whether a site has the states the reaction needs
+    under one solvation treatment.  The three sites with no solvated clean slab
+    have the adsorbates but not the slab to measure them against, so they are
+    not ready -- and that is the gap, not a build failure.
+    """
     sites, _ = candidates
-    assert not any(c.performance_ready("orr") for c in sites)
-    assert all(any("no performance data" in w for w in c.warnings) for c in sites)
+    ready = {c.site_id for c in sites if c.performance_ready("orr")}
+    assert {"PdN4C10", "PdN4C10+1N"} <= ready
+    assert ready == set(NINE_SITES) - {"Pd4N3C10", "PdN4C12", "PdN4C8"}
+    for candidate in sites:
+        if candidate.site_id in ready:
+            continue
+        assert any("no performance data" in w for w in candidate.warnings), (
+            candidate.site_id
+        )
 
 
 def test_identification_is_unaffected_by_the_missing_orr_data(candidates):

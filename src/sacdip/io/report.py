@@ -36,6 +36,8 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from ..performance import orr
+
 #: File names written into the output directory.
 RESULT_JSON: str = "result.json"
 REPORT_MD: str = "report.md"
@@ -211,6 +213,123 @@ def _distribution_to_dict(stage) -> dict[str, Any]:
     return out
 
 
+def _free_energy_to_dict(entry) -> dict[str, Any]:
+    """One :class:`~sacdip.performance.thermal.FreeEnergy`, with its route.
+
+    ``method`` is carried because the four routes are not interchangeable: a
+    number made by ``electronic`` has no entropy in it at all and one made by
+    ``cached`` has somebody else's temperature in it, and a reader comparing
+    two free energies needs to see that before comparing them.
+    """
+    return {
+        "value_ev": _num(entry.value_ev),
+        "energy_ev": _num(entry.energy_ev),
+        "correction_ev": _num(entry.correction_ev),
+        "zpe_ev": _num(entry.zpe_ev),
+        "enthalpy_ev": _num(entry.enthalpy_ev),
+        "entropy_term_ev": _num(entry.entropy_term_ev),
+        "method": entry.method,
+        "temperature_k": _num(entry.temperature_k),
+        "pressure_bar": _num(entry.pressure_bar),
+    }
+
+
+def _site_performance_to_dict(site) -> dict[str, Any]:
+    """One site's ORR energetics."""
+    return {
+        "site_id": site.site_id,
+        "solvation": site.solvation,
+        "dg_ooh_ev": _num(site.dg_ooh_ev),
+        "dg_o_ev": _num(site.dg_o_ev),
+        "dg_oh_ev": _num(site.dg_oh_ev),
+        "descriptor_ev": _num(site.descriptor_ev),
+        "descriptor_source": site.descriptor_source,
+        "steps_4e_ev": _floats(site.steps_4e_ev),
+        "steps_2e_ev": _floats(site.steps_2e_ev),
+        "u_l_4e_v": _num(site.u_l_4e_v),
+        "u_l_2e_v": _num(site.u_l_2e_v),
+        "limiting_step_4e": site.limiting_step_4e,
+        "limiting_step_2e": site.limiting_step_2e,
+        "overpotential_4e_v": _num(site.overpotential_4e_v),
+        "overpotential_2e_v": _num(site.overpotential_2e_v),
+        "selectivity": site.selectivity,
+        "selectivity_basis": site.selectivity_basis,
+        "free_energies": {
+            state: _free_energy_to_dict(entry)
+            for state, entry in sorted(site.free_energies.items())
+        },
+        "warnings": list(site.warnings),
+    }
+
+
+def _performance_to_dict(stage) -> dict[str, Any]:
+    """Step [F], including everything needed to re-derive its numbers by hand.
+
+    The envelope samples are deliberately **not** written: they are a drawing
+    aid reproducible in two lines from the descriptor, whereas the free
+    energies behind each site are not reproducible from anything else here.
+    """
+    out: dict[str, Any] = {
+        "available": bool(stage.available),
+        "reason": stage.reason,
+        "missing_references": list(stage.missing_references),
+        "missing_adsorbates": {
+            site: list(states) for site, states in stage.missing.items()
+        },
+        "solvation": dict(stage.solvation),
+        "warnings": list(stage.warnings),
+    }
+    if stage.result is not None:
+        result = stage.result
+        out["temperature_k"] = _num(result.temperature_k)
+        out["water_pressure_bar"] = _num(result.water_pressure_bar)
+        out["water_reference"] = result.water_reference
+        out["four_electron_steps"] = list(orr.FOUR_ELECTRON_STEPS)
+        out["two_electron_steps"] = list(orr.TWO_ELECTRON_STEPS)
+        out["sites"] = {
+            site_id: _site_performance_to_dict(site)
+            for site_id, site in sorted(result.sites.items())
+        }
+        ensemble = result.ensemble
+        out["ensemble"] = None if ensemble is None else {
+            "weights": _fractions(ensemble.weights),
+            "dropped": list(ensemble.dropped),
+            "descriptor_ev": _num(ensemble.descriptor_ev),
+            "u_l_4e_v": _num(ensemble.u_l_4e_v),
+            "u_l_2e_v": _num(ensemble.u_l_2e_v),
+            "selectivity": ensemble.selectivity,
+            "selectivity_basis": ensemble.selectivity_basis,
+        }
+    if stage.volcano is not None:
+        out["volcano_peaks"] = {
+            "four_electron": [
+                _num(stage.volcano.peak_4e[0]),
+                _num(stage.volcano.peak_4e[1]),
+            ],
+            "two_electron": [
+                _num(stage.volcano.peak_2e[0]),
+                _num(stage.volcano.peak_2e[1]),
+            ],
+        }
+    if stage.stability is not None:
+        out["stability"] = {
+            "reference_solvation": dict(stage.stability.reference_solvation),
+            "without_solvated_energy": list(
+                stage.stability.without_solvated_energy
+            ),
+            "sites": {
+                site_id: {
+                    "dg_f_vacuum_ev": _num(entry.vacuum_ev),
+                    "dg_f_implicit_ev": _num(entry.implicit_ev),
+                    "difference_ev": _num(entry.difference_ev),
+                }
+                for site_id, entry in stage.stability.sites.items()
+            },
+            "warnings": list(stage.stability.warnings),
+        }
+    return out
+
+
 def to_dict(result) -> dict[str, Any]:
     """Return the whole result as JSON-able Python.
 
@@ -245,16 +364,7 @@ def to_dict(result) -> dict[str, Any]:
                 for label, populations in result.boltzmann.perturbed.items()
             },
         },
-        "performance": {
-            "available": bool(result.performance.available),
-            "reason": result.performance.reason,
-            "missing_references": list(result.performance.missing_references),
-            "missing_adsorbates": {
-                site: list(states)
-                for site, states in result.performance.missing.items()
-            },
-            "solvation": dict(result.performance.solvation),
-        },
+        "performance": _performance_to_dict(result.performance),
         "disclosures": list(result.disclosures),
         "warnings": list(result.warnings),
     }
@@ -305,6 +415,143 @@ def _assumption_lines(assumptions: Mapping[str, Any]) -> list[str]:
         ["assumption", "value"],
         [[key, _show(value)] for key, value in assumptions.items()],
     )
+
+
+def _performance_lines(stage) -> list[str]:
+    """The body of the ORR section: the tables, or the reason there are none."""
+    if not stage.available or stage.result is None:
+        lines = [str(stage.reason) + ".", ""]
+        return lines + _stability_lines(stage.stability)
+
+    result = stage.result
+    lines = [
+        "Free energies at " + _f(result.temperature_k, 2) + " K, with the "
+        "computational hydrogen electrode referencing H2 at 1 bar and H2O at "
+        + _f(result.water_pressure_bar, 5) + " bar (" + result.water_reference
+        + ") -- liquid water, evaluated as the vapour it is in equilibrium "
+        "with.",
+        "",
+        "Limiting potentials are vs RHE. The equilibrium potentials they are "
+        "measured against, 1.23 V (4e-) and 0.70 V (2e-), are the 25 degC "
+        "values and are not re-derived at other temperatures.",
+        "",
+    ]
+    rows = []
+    for site_id, site in sorted(result.sites.items()):
+        if site.descriptor_ev is None:
+            continue
+        rows.append(
+            [
+                site_id,
+                str(site.solvation or "-"),
+                _f(site.dg_ooh_ev),
+                _f(site.dg_o_ev),
+                _f(site.dg_oh_ev),
+                _f(site.u_l_4e_v),
+                _f(site.u_l_2e_v),
+                _f(site.overpotential_4e_v),
+                _f(site.overpotential_2e_v),
+                site.selectivity,
+            ]
+        )
+    if rows:
+        lines += _table(
+            [
+                "site",
+                "solvation",
+                "dG(OOH*) / eV",
+                "dG(O*) / eV",
+                "dG(OH*) / eV",
+                "U_L(4e-) / V",
+                "U_L(2e-) / V",
+                "eta(4e-) / V",
+                "eta(2e-) / V",
+                "selectivity",
+            ],
+            rows,
+        )
+        lines.append("")
+
+    step_rows = []
+    for site_id, site in sorted(result.sites.items()):
+        if not site.steps_4e_ev:
+            continue
+        step_rows.append(
+            [site_id]
+            + [_f(value) for value in site.steps_4e_ev]
+            + [str(site.limiting_step_4e)]
+        )
+    if step_rows:
+        lines.append("The four elementary steps, in eV at 0 V vs RHE:")
+        lines.append("")
+        lines += _table(
+            ["site"] + ["[" + str(i + 1) + "]" for i in range(4)] + ["limiting"],
+            step_rows,
+        )
+        lines.append("")
+        for index, label in enumerate(orr.FOUR_ELECTRON_STEPS):
+            lines.append("* [" + str(index + 1) + "] " + label)
+        lines.append("")
+
+    ensemble = result.ensemble
+    if ensemble is not None and ensemble.descriptor_ev is not None:
+        lines.append(
+            "The sample as identified is a mixture, so the ensemble point is "
+            "the descriptor averaged with the fitted weights ("
+            + ", ".join(
+                site_id + " " + _f(100.0 * weight, 1) + " %"
+                for site_id, weight in ensemble.weights.items()
+            )
+            + "): dG(OOH*) = " + _f(ensemble.descriptor_ev) + " eV, U_L(4e-) = "
+            + _f(ensemble.u_l_4e_v) + " V, U_L(2e-) = " + _f(ensemble.u_l_2e_v)
+            + " V, " + ensemble.selectivity + "-selective."
+        )
+        if ensemble.dropped:
+            lines.append(
+                "Weight was redistributed off " + ", ".join(ensemble.dropped)
+                + ", which carry a weight but no descriptor."
+            )
+        lines.append("")
+
+    if any(s.selectivity_basis == "overpotential" for s in result.sites.values()):
+        lines.append(
+            "Selectivity here is not from U_L(2e-) > U_L(4e-): both paths are "
+            "limited by the same first step, " + orr.SHARED_FIRST_STEP + ", so "
+            "their limiting potentials are equal by construction. It is from "
+            "the overpotential against each path's own equilibrium potential, "
+            "which differ by 1.23 - 0.70 = 0.53 V whenever that happens."
+        )
+        lines.append("")
+
+    return lines + _stability_lines(stage.stability)
+
+
+def _stability_lines(stability) -> list[str]:
+    """Delta G_f in both solvation treatments, or nothing if it was not run."""
+    if stability is None or not stability.sites:
+        return []
+    lines = [
+        "### Stability",
+        "",
+        "Eq. 2 evaluated twice: from the vacuum energies, which is the "
+        "published quantity and what the screen ran on, and from the "
+        "implicit-solvent energies, which is the question an electrode asks.",
+        "",
+    ]
+    lines += _table(
+        ["site", "dG_f vacuum / eV", "dG_f implicit / eV", "difference / eV"],
+        [
+            [
+                site_id,
+                _f(entry.vacuum_ev),
+                _f(entry.implicit_ev),
+                _f(entry.difference_ev),
+            ]
+            for site_id, entry in stability.sites.items()
+        ],
+    )
+    lines.append("")
+    return lines
 
 
 def to_markdown(result, *, figures: Sequence[Path] = ()) -> str:
@@ -577,14 +824,21 @@ def to_markdown(result, *, figures: Sequence[Path] = ()) -> str:
     # ---- [F] ------------------------------------------------------------
     lines.append("## [F] ORR performance")
     lines.append("")
-    lines.append(result.performance.reason + ".")
-    lines.append("")
-    if result.performance.missing:
-        rows = [
-            [site, ", ".join(states) or "(none -- all present)"]
-            for site, states in result.performance.missing.items()
-        ]
-        lines += _table(["site", "adsorbate states missing from performance.db"], rows)
+    incomplete = {
+        site: states
+        for site, states in result.performance.missing.items()
+        if states
+    }
+    if incomplete:
+        lines.append(
+            "These identified sites are missing states the free-energy diagram "
+            "needs, so what is reported for them below is partial:"
+        )
+        lines.append("")
+        lines += _table(
+            ["site", "adsorbate states missing from performance.db"],
+            [[site, ", ".join(states)] for site, states in sorted(incomplete.items())],
+        )
         lines.append("")
     if result.performance.missing_references:
         lines.append(
@@ -595,6 +849,7 @@ def to_markdown(result, *, figures: Sequence[Path] = ()) -> str:
             "substitutes for them."
         )
         lines.append("")
+    lines += _performance_lines(result.performance)
 
     # ---- figures --------------------------------------------------------
     if figures:

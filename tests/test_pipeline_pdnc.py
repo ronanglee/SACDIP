@@ -544,32 +544,39 @@ def test_the_override_does_not_disturb_the_published_case(result):
 # --------------------------------------------------------------------------
 # [F] Performance -- not built
 # --------------------------------------------------------------------------
-def test_performance_is_reported_as_unavailable_with_its_reason(result):
-    """Phase 6 is not built; the stage says so and names what is missing.
+def test_performance_is_available_for_both_identified_sites(result):
+    """Step [F] runs, on exactly the sites the screen passed and no others.
 
-    The list is measured against the states the free-energy diagram needs, not
-    against the smaller set below which nothing can be reported.  Phase 5 first
-    shipped the latter and named ``OOH`` alone, which understated the work:
-    U_L(4e-) is a minimum over four steps, so ``O`` and ``OH`` are wanted too.
+    The inverse of the test this replaces, which asserted the stage was not
+    built.  ``missing`` is still measured against the states the free-energy
+    diagram needs rather than the smaller set below which nothing can be said,
+    so an empty tuple here means all four states are present, not merely enough
+    to start.
     """
     performance = result.performance
-    assert not performance.available
-    assert "Phase 6" in performance.reason
+    assert performance.available
+    assert performance.reason is None
     assert set(performance.missing) == set(PASSING)
     for site, states in performance.missing.items():
-        assert set(states) == {"OOH", "O", "OH"}, site
-        assert "clean" not in states, site + " has a clean row; it is not missing"
+        assert states == (), site
+    assert set(performance.result.sites) == set(PASSING)
+    for site in PASSING:
+        assert performance.solvation[site] == "implicit"
 
 
-def test_the_absent_water_reference_is_reported_separately(result):
+def test_both_water_and_hydrogen_references_are_present(result):
     """The CHE references every intermediate to H2 and H2O (work plan Phase 6).
 
-    ``performance.db`` has the H2 row and no H2O row.  That gap is absent once
-    for the whole database rather than once per site, so it is reported on its
-    own: listing adsorbates alone would let a reader conclude that four runs per
-    site finish step [F], when the water reference is needed as well.
+    Both rows are in ``performance.db`` since 2026-09-15.  A missing one is
+    reported on its own rather than among the adsorbates, because it is absent
+    once for the whole database rather than once per site -- so the assertion
+    that the list is empty is also the assertion that nothing is being hidden
+    in the per-site list.
     """
-    assert result.performance.missing_references == ("H2O",)
+    assert result.performance.missing_references == ()
+    references = result.performance.result.sites[PASSING[0]].free_energies
+    assert {"H2", "H2O"} <= set(references)
+    assert all(references[gas].method == "ideal_gas" for gas in ("H2", "H2O"))
 
 
 # --------------------------------------------------------------------------
@@ -617,7 +624,7 @@ def test_writing_the_report_produces_json_markdown_and_figures(result, tmp_path)
     paths = report_module.write(result, tmp_path / "out", figures=True)
     assert paths.result_json.exists()
     assert paths.report_md.exists()
-    assert len(paths.figures) == 4
+    assert len(paths.figures) == 5
     assert all(p.exists() and p.stat().st_size > 0 for p in paths.figures)
     json.loads(paths.result_json.read_text())
 

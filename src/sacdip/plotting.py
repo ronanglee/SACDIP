@@ -8,7 +8,7 @@ intercept the extrapolation produced.  No fit, no screen and no distribution is
 performed here, and no number appears in a figure that is not also in
 ``result.json``.
 
-Four figures, one per stage that has something to show:
+Five figures, one per stage that has something to show:
 
 ``screen.png``
     Delta G_f and the Eq. 1 R-factor for every candidate on one pair of axes --
@@ -23,6 +23,10 @@ Four figures, one per stage that has something to show:
     The experimental peak, the fitted sum, each component, and the +-delta band
     each component sweeps under the input file's binding-energy uncertainty --
     PDF Figure 3.
+``volcano.png``
+    Both limiting-potential envelopes against Delta G(OOH*), every identified
+    site on them, and the ensemble as one weighted point -- activity and
+    selectivity in the single figure work plan Phase 6 asks for.
 
 LaTeX text rendering is never enabled -- mathtext only, and only for symbols
 and exponents.  The Agg backend is selected explicitly so a run works with no
@@ -336,6 +340,134 @@ def distribution_figure(result, path: Path) -> Path:
 # --------------------------------------------------------------------------
 # All of them
 # --------------------------------------------------------------------------
+def volcano_figure(result, path: Path) -> Path:
+    """The one performance figure: both envelopes, the sites and the ensemble.
+
+    Work plan Phase 6 asks for a single figure carrying activity and
+    selectivity together, and this is it.  The two envelopes share their
+    left-hand leg -- the same first reduction limits both reactions there -- and
+    separate only on the strong-binding side, so where a site sits relative to
+    the fork *is* the selectivity statement.
+
+    Each site is drawn twice: a filled marker at its own computed U_L(4e-), and
+    an open one at its U_L(2e-).  A filled marker below the 4-electron envelope
+    is a site whose own scaling departs from the universal relation the envelope
+    assumes, which is worth seeing.
+
+    Raises
+    ------
+    ValueError
+        If the performance stage produced no volcano, which
+        :func:`draw_all` turns into a skipped figure rather than a failed run.
+    """
+    plt = _pyplot()
+    stage = result.performance
+    if stage.volcano is None:
+        raise ValueError(
+            "the performance stage produced no volcano; there is nothing to draw"
+        )
+    volcano = stage.volcano
+    x = np.asarray(volcano.descriptor_ev, float)
+
+    with plt.rc_context(STYLE):
+        figure, axes = plt.subplots(figsize=(7.0, 4.8))
+        axes.plot(
+            x,
+            np.asarray(volcano.envelope_4e_v, float),
+            "-",
+            color="tab:blue",
+            label=r"$U_L(4e^-)$ envelope (scaling)",
+        )
+        axes.plot(
+            x,
+            np.asarray(volcano.envelope_2e_v, float),
+            "--",
+            color="tab:orange",
+            label=r"$U_L(2e^-)$",
+        )
+        for potential, colour, label in (
+            (1.23, "tab:blue", r"$U^0 = 1.23$ V"),
+            (0.70, "tab:orange", r"$U^0 = 0.70$ V"),
+        ):
+            axes.axhline(
+                potential, color=colour, linewidth=0.8, alpha=0.4, linestyle=":"
+            )
+            axes.annotate(
+                label,
+                xy=(float(x[0]), potential),
+                xytext=(2, 2),
+                textcoords="offset points",
+                fontsize=7,
+                color=colour,
+            )
+
+        # The identified sites of one sample sit within a few tens of meV of
+        # each other, so labels placed at the marker overprint each other and
+        # the figure becomes unreadable exactly where it matters.  They are
+        # stacked downwards instead, each with a leader line back to its point.
+        ordered = sorted(volcano.points, key=lambda p: p.descriptor_ev)
+        for index, point in enumerate(ordered):
+            marker = "D" if point.is_ensemble else "o"
+            colour = "black" if point.is_ensemble else "tab:blue"
+            if point.u_l_4e_v is not None:
+                axes.plot(
+                    point.descriptor_ev,
+                    point.u_l_4e_v,
+                    marker,
+                    color=colour,
+                    markersize=7 if point.is_ensemble else 6,
+                    zorder=3,
+                )
+            if point.u_l_2e_v is not None:
+                axes.plot(
+                    point.descriptor_ev,
+                    point.u_l_2e_v,
+                    marker,
+                    markerfacecolor="none",
+                    markeredgecolor="tab:orange",
+                    markersize=10 if point.is_ensemble else 9,
+                    zorder=3,
+                )
+            text = point.label
+            if point.weight is not None:
+                text += " (" + format(100.0 * point.weight, ".0f") + " %)"
+            text += ", " + point.selectivity + "-selective"
+            anchor = point.u_l_4e_v
+            if anchor is None:
+                anchor = point.u_l_2e_v
+            if anchor is None:
+                continue
+            axes.annotate(
+                text,
+                xy=(point.descriptor_ev, anchor),
+                xytext=(14, -18 - 15 * index),
+                textcoords="offset points",
+                fontsize=7,
+                color=colour,
+                arrowprops={
+                    "arrowstyle": "-",
+                    "linewidth": 0.5,
+                    "color": colour,
+                    "shrinkA": 0.0,
+                    "shrinkB": 2.0,
+                },
+            )
+
+        axes.set_xlabel(r"$\Delta G(\mathrm{OOH}^*)$ / eV")
+        axes.set_ylabel(r"$U_L$ / V vs RHE")
+        axes.set_title(
+            "ORR volcano at "
+            + format(stage.result.temperature_k, ".2f")
+            + " K, H$_2$O at "
+            + format(stage.result.water_pressure_bar, ".4f")
+            + " bar"
+        )
+        axes.legend(loc="lower left", fontsize=8)
+        figure.savefig(path)
+        plt.close(figure)
+    return path
+
+
 def draw_all(result, directory: str | Path) -> tuple[Path, ...]:
     """Draw every figure into ``directory`` and return the paths written.
 
@@ -353,6 +485,7 @@ def draw_all(result, directory: str | Path) -> tuple[Path, ...]:
         ("xanes.png", xanes_figure),
         ("extrapolation.png", extrapolation_figure),
         ("distribution.png", distribution_figure),
+        ("volcano.png", volcano_figure),
     )
     written: list[Path] = []
     for name, draw in jobs:
@@ -372,5 +505,6 @@ __all__ = [
     "draw_all",
     "extrapolation_figure",
     "screen_figure",
+    "volcano_figure",
     "xanes_figure",
 ]

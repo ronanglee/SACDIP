@@ -36,16 +36,26 @@ is missing before the ORR half can run.
 from __future__ import annotations
 
 import dataclasses
+import math
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 import numpy as np
 
+from .constants import (
+    CELSIUS_TO_KELVIN,
+    KB_EV_PER_K,
+    U0_ORR_2E_V,
+    U0_ORR_4E_V,
+)
 from .db import link, query, schema
 from .db.link import Candidate, References
 from .errors import SacdipError
 from .input import SacdipInput, candidate_filter_extras
 from .io.spectra import Spectrum, read_spectrum
+from .performance import orr
+from .performance import stability as stability_module
+from .performance import volcano as volcano_module
 from .thermo import formation
 from .thermo.formation import ChemicalPotentials, FormationEnergy
 from .xanes import rfactor, screen as screen_module
@@ -194,14 +204,25 @@ class BoltzmannStage:
 
 @dataclass(frozen=True)
 class PerformanceStage:
-    """Step [F]: the ORR volcano.  Not built -- this is Phase 6.
+    """Step [F]: the ORR volcano and the solvated stability.
 
     Attributes
     ----------
     available:
-        Always ``False`` in this release.
+        ``True`` when at least one identified site produced a limiting
+        potential.  ``False`` does not mean the stage failed: it means the
+        database does not yet hold what the reaction needs, and ``missing``
+        and ``missing_references`` say exactly what.
     reason:
-        One sentence saying why, for the report.
+        One sentence saying why the stage is unavailable, or ``None``.
+    result:
+        The ORR energetics, or ``None`` when nothing could be computed.
+    volcano:
+        The one figure's data, or ``None``.
+    stability:
+        Delta G_f in both solvation treatments for the identified sites, or
+        ``None``.  Computed whenever the identified set is non-empty, even when
+        the ORR half is not available: a formation energy needs no adsorbates.
     missing:
         ``site_id -> the adsorbate states the reaction needs and the database
         does not have``, for every identified site.  Measured against the full
@@ -222,10 +243,14 @@ class PerformanceStage:
     """
 
     available: bool
-    reason: str
+    reason: str | None
+    result: "orr.OrrResult | None"
+    volcano: "volcano_module.Volcano | None"
+    stability: "stability_module.StabilityResult | None"
     missing: Mapping[str, tuple[str, ...]]
     missing_references: tuple[str, ...]
     solvation: Mapping[str, str]
+    warnings: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -284,6 +309,7 @@ def load_candidates(inp: SacdipInput) -> tuple[list[Candidate], References]:
         metal=inp.sample.metal,
         core_level=inp.xps.level,
         reaction=inp.sample.reaction,
+        solvation=inp.performance.solvation,
         candidate_filter=candidate_filter_extras(inp),
     )
     if not candidates:
@@ -545,32 +571,50 @@ def boltzmann_check(inp: SacdipInput, stage: ScreenStage) -> BoltzmannStage:
 # --------------------------------------------------------------------------
 # [F] -- performance
 # --------------------------------------------------------------------------
-def performance(inp: SacdipInput, stage: ScreenStage) -> PerformanceStage:
-    """Step [F]: not implemented -- ORR performance is Phase 6.
+def performance(
+    inp: SacdipInput,
+    stage: ScreenStage,
+    distribution_stage: "DistributionStage | None" = None,
+) -> PerformanceStage:
+    """Step [F]: the ORR volcano and the solvated stability of the identified sites.
 
-    Rather than omit the stage, report what it is waiting for: for every
-    identified site the adsorbate states ``performance.db`` does not hold, and
-    separately the gas reference rows it does not hold.  Together those are the
-    calculations that would make step [F] run.
+    Only the sites that **passed** the screen are evaluated.  A site the
+    procedure did not identify has no claim on the report's performance table,
+    and computing one for it would invite exactly the comparison the screen
+    exists to prevent.
 
-    Measured against :data:`~sacdip.db.query.REACTION_ADSORBATES`, the states the
-    free-energy diagram needs, rather than :data:`REACTION_REQUIRED`, the smaller
-    set below which nothing can be reported at all.  The distinction matters
-    here: with ``clean`` and ``OOH`` alone the 2-electron limiting potential
-    follows, but U_L(4e-) is a minimum over four steps and needs ``O`` and ``OH``
-    too, so a list built from ``REACTION_REQUIRED`` would name two calculations
-    where four are wanted.
+    What the stage can report degrades with what the database holds, rather than
+    failing:
+
+    * every state present -> both limiting potentials and the selectivity;
+    * no ``clean`` row at the adsorbates' own solvation -> nothing for that
+      site, because an adsorption energy formed across two solvation treatments
+      carries a solvation energy in it;
+    * no ``O``/``OH`` -> the 2-electron leg only, because U_L(4e-) is a minimum
+      over four steps and a minimum over a subset can only be too high;
+    * no ``OOH`` -> the descriptor comes from the OH* scaling relation, flagged.
+
+    ``missing`` is measured against :data:`~sacdip.db.query.REACTION_ADSORBATES`,
+    the states the free-energy diagram needs, rather than
+    :data:`~sacdip.db.query.REACTION_REQUIRED`, the smaller set below which
+    nothing at all can be said -- so it names the calculations that would make
+    the stage complete, not the ones that would make it start.
+
+    The stability half is computed whether or not the ORR half is available: it
+    needs no adsorbate, only the clean slab that every identified site has.
     """
     needed = query.REACTION_ADSORBATES.get(inp.sample.reaction, ())
     by_site = {c.site_id: c for c in stage.candidates}
 
     missing: dict[str, tuple[str, ...]] = {}
     solvation: dict[str, str] = {}
+    rows: dict[str, Mapping[str, query.Row]] = {}
     for site in stage.passing:
         candidate = by_site.get(site)
         if candidate is None:
             continue
         missing[site] = tuple(a for a in needed if a not in candidate.performance)
+        rows[site] = candidate.performance
         if candidate.solvation is not None:
             solvation[site] = candidate.solvation
 
@@ -580,17 +624,117 @@ def performance(inp: SacdipInput, stage: ScreenStage) -> PerformanceStage:
         if gas not in stage.references
     )
 
+    messages: list[str] = []
+    stability_result: stability_module.StabilityResult | None = None
+    if stage.passing:
+        stability_result = stability_module.compare(
+            inp.databases.performance,
+            metal=inp.sample.metal,
+            nh3_richness_n=inp.sample.nh3_richness_n,
+            synthesis_temperature_c=inp.sample.synthesis_temperature_c,
+            only=list(stage.passing),
+        )
+        messages.extend(stability_result.warnings)
+
+    if missing_references:
+        return PerformanceStage(
+            available=False,
+            reason=(
+                "performance.db has no " + ", ".join(missing_references)
+                + " reference row, and the computational hydrogen electrode "
+                "cannot be formed without it"
+            ),
+            result=None,
+            volcano=None,
+            stability=stability_result,
+            missing=missing,
+            missing_references=missing_references,
+            solvation=solvation,
+            warnings=tuple(dict.fromkeys(messages)),
+        )
+    if not rows:
+        return PerformanceStage(
+            available=False,
+            reason=(
+                "no site passed the screen, so there is nothing to evaluate the "
+                "reaction on"
+            ),
+            result=None,
+            volcano=None,
+            stability=stability_result,
+            missing=missing,
+            missing_references=missing_references,
+            solvation=solvation,
+            warnings=tuple(dict.fromkeys(messages)),
+        )
+
+    weights = (
+        None
+        if distribution_stage is None
+        else _performance_weights(distribution_stage, stage.passing)
+    )
+    result = orr.evaluate(
+        rows,
+        stage.references,
+        temperature_k=inp.sample.experiment_temperature_c + CELSIUS_TO_KELVIN,
+        solvation=solvation,
+        weights=weights,
+        water_pressure_bar=inp.performance.water_pressure_bar,
+    )
+    messages.extend(result.warnings)
+
+    usable = [s for s in result.sites.values() if s.descriptor_ev is not None]
+    if not usable:
+        return PerformanceStage(
+            available=False,
+            reason=(
+                "no identified site has the rows the reaction needs: "
+                + "; ".join(
+                    site + " is missing " + ", ".join(states)
+                    for site, states in sorted(missing.items())
+                    if states
+                )
+                or "every identified site is missing an adsorbate state"
+            ),
+            result=result,
+            volcano=None,
+            stability=stability_result,
+            missing=missing,
+            missing_references=missing_references,
+            solvation=solvation,
+            warnings=tuple(dict.fromkeys(messages)),
+        )
+
     return PerformanceStage(
-        available=False,
-        reason=(
-            "ORR performance is work plan Phase 6 and is not implemented in "
-            "this release; steps [A]-[E], the identification half of the "
-            "paper, are complete"
-        ),
+        available=True,
+        reason=None,
+        result=result,
+        volcano=volcano_module.build(result, weights=weights),
+        stability=stability_result,
         missing=missing,
         missing_references=missing_references,
         solvation=solvation,
+        warnings=tuple(dict.fromkeys(messages)),
     )
+
+
+def _performance_weights(
+    distribution_stage: "DistributionStage", passing: Sequence[str]
+) -> dict[str, float]:
+    """Return the Phase 4 site weights, restricted to the screened sites.
+
+    The distribution is over the *identified* sites, which is the same set the
+    screen passed, so the restriction is ordinarily a no-op.  It is done anyway
+    because a weight for a site the screen rejected would put that site into the
+    ensemble descriptor through the back door, and the ensemble is supposed to
+    be the sample as identified.
+    """
+    kept = set(passing)
+    return {
+        site_id: float(percent) / 100.0
+        for site_id, percent in distribution_stage.result.fractions.items()
+        if site_id in kept
+    }
 
 
 # --------------------------------------------------------------------------
@@ -644,6 +788,11 @@ def _assumptions(
         "be_uncertainty_ev": inp.xps.be_uncertainty_ev,
         "round_positions_to_ev": inp.xps.round_positions_to_ev,
         "min_cluster_sizes": schema.MIN_CLUSTER_SIZES,
+        "performance_solvation": inp.performance.solvation,
+        "water_reference": inp.performance.water_reference,
+        "water_pressure_bar": inp.performance.water_pressure_bar,
+        "u0_orr_4e_v": U0_ORR_4E_V,
+        "u0_orr_2e_v": U0_ORR_2E_V,
     }
 
 
@@ -681,7 +830,51 @@ def _disclosures(result_performance: PerformanceStage) -> tuple[str, ...]:
         "the electron count instead and is not reproduced by this package; the "
         "optional Table 1 validation set is withdrawn. See "
         "docs/open_questions.md item K.",
-        result_performance.reason + ".",
+    ) + _performance_disclosures(result_performance)
+
+
+def _performance_disclosures(stage: PerformanceStage) -> tuple[str, ...]:
+    """The statements step [F] adds to the required list.
+
+    When the stage ran, the water convention is the one that has to be said out
+    loud: it departs from the group's own ORR baseline, whose ``dg_h2o`` is a
+    1 bar value, so anyone comparing these limiting potentials with the
+    baseline's will find a difference and deserves to know where it comes from
+    before assuming one of the two is wrong.  The exact literal is deliberately
+    not repeated here; ``tests/test_hygiene.py`` scans for it, and a guard that
+    has to carry an exemption for its own documentation is a weaker guard.
+    """
+    if not stage.available or stage.result is None:
+        return (str(stage.reason) + ".",)
+    result = stage.result
+    # Computed from the pressure actually used rather than quoted, so the figure
+    # cannot drift from the run it describes. Open question C records +0.0861 eV
+    # per H2O, which is this quantity at the literature's 0.035 bar; at the
+    # saturation pressure of the run it is a few meV larger.
+    per_water = (
+        KB_EV_PER_K
+        * result.temperature_k
+        * math.log(1.0 / result.water_pressure_bar)
+    )
+    return (
+        "The water reference is liquid water, evaluated as gas-phase H2O at "
+        "the " + result.water_reference + " pressure of "
+        + format(result.water_pressure_bar, ".4f") + " bar at "
+        + format(result.temperature_k, ".2f") + " K. This departs from the "
+        "group's ORR baseline, which hard-codes a 1 bar value; 1 bar would "
+        "raise every adsorbate free energy by "
+        + format(per_water, ".4f") + " eV per H2O in its reference, so "
+        "Delta G(OOH*) by " + format(2.0 * per_water, ".4f") + " eV, and would "
+        "drag the 4-electron equilibrium potential from 1.23 V to about "
+        "1.19 V -- at which point the 4.92 eV and 3.52 eV in the "
+        "limiting-potential formulas no longer match the reaction. See "
+        "docs/open_questions.md item C.",
+        "The gas references are priced twice over by two routes that differ by "
+        "about 8 meV for H2: the identification half uses the cached zpe_ev and "
+        "cp_ev of the _ref rows through the NIST tables, because the published "
+        "formation energies were built from those rounded values, and the "
+        "performance half uses the same runs' vibrational modes through "
+        "IdealGasThermo. Neither is adjusted to match the other.",
     )
 
 
@@ -715,13 +908,14 @@ def run(inp: SacdipInput, *, sensitivity: bool = True) -> SacdipResult:
         inp, extrapolation_stage, sensitivity=sensitivity
     )
     boltzmann_stage = boltzmann_check(inp, screen_stage)
-    performance_stage = performance(inp, screen_stage)
+    performance_stage = performance(inp, screen_stage, distribution_stage)
 
     warnings = tuple(
         dict.fromkeys(
             list(screen_stage.warnings)
             + list(extrapolation_stage.warnings)
             + list(distribution_stage.warnings)
+            + list(performance_stage.warnings)
         )
     )
 

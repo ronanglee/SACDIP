@@ -152,11 +152,18 @@ def test_db_check_passes_on_the_shipped_databases(capsys):
 
 
 def test_db_check_reports_the_known_soft_gaps(capsys):
-    """Two real gaps must be visible rather than silently tolerated."""
+    """The one remaining gap must be visible rather than silently tolerated.
+
+    Rule 4.4.2 -- every XANES site needs at least ``clean`` + ``OOH`` -- used to
+    fire for all nine sites and no longer fires at all: the ORR adsorbate rows
+    closed it on 2026-09-15.  Asserting its *absence* is the point, so that a
+    later database that loses those rows fails here rather than quietly
+    reporting less.
+    """
     main(["db", "check"] + _pd_dbs())
     out = capsys.readouterr().out
     assert "rule 4.4.3" in out and "PdN4C8" in out
-    assert "rule 4.4.2" in out
+    assert "rule 4.4.2" not in out
 
 
 def test_db_sites_lists_the_nine_sites(capsys):
@@ -376,3 +383,17 @@ def test_a_malformed_artefact_is_a_message_not_a_traceback(
     assert "Traceback" not in err
     assert marker in err
     assert "sacdip: " in err
+
+
+def test_run_prints_the_limiting_potentials_and_the_ensemble(capsys, tmp_path):
+    """Step [F]'s headline numbers reach the terminal, not only the report.
+
+    A run that computed a limiting potential and mentioned it nowhere but inside
+    a file invites the reader to trust the summary and never open the report.
+    """
+    main(["run", str(EXAMPLE / "input.yaml"), "-o", str(tmp_path), "--no-figures",
+          "--no-sensitivity"])
+    out = capsys.readouterr().out
+    assert "U_L(4e-)" in out and "U_L(2e-)" in out
+    assert "2e-selective" in out
+    assert "ensemble: dG(OOH*)" in out

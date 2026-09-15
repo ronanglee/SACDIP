@@ -71,3 +71,39 @@ DG_OOH_2E_LEG_EV: float = 3.52
 #: OOH*/OH* scaling-relation offset in eV, used only as a documented fallback
 #: when a site has no OOH* row in ``performance.db``.
 DG_OOH_OH_SCALING_EV: float = 3.2
+
+# --------------------------------------------------------------------------
+# Liquid water as a gas-phase reference (the CHE water convention)
+# --------------------------------------------------------------------------
+# The computational hydrogen electrode references H2O as *liquid* water, and
+# the standard way to evaluate it from a gas-phase calculation is to take the
+# gas at the pressure where the two phases are in equilibrium -- the saturation
+# pressure.  Below that pressure the molecule is a gas and G is the ideal-gas
+# value; at it, G(gas) = G(liquid) by definition of the equilibrium.
+#
+# The coefficients are the saturation line of the IAPWS-95 equation of state
+# (Wagner & Pruss, J. Phys. Chem. Ref. Data 31 (2002) 387, Eq. 2.5), which is
+# the reference correlation for water and is better than 0.1 % from the triple
+# point to the critical point.  They are properties of water, so rule 9.1 puts
+# them here rather than in the module that evaluates them
+# (:func:`sacdip.performance.thermal.water_saturation_pressure_bar`).
+
+#: Critical temperature of water in K (IAPWS-95).
+WATER_CRITICAL_TEMPERATURE_K: float = 647.096
+
+#: Critical pressure of water in Pa (IAPWS-95).
+WATER_CRITICAL_PRESSURE_PA: float = 22.064e6
+
+#: Coefficients a1..a6 of the IAPWS-95 saturation-pressure equation, paired
+#: with the exponents of tau = 1 - T/T_c they multiply.
+WATER_SATURATION_WAGNER_TERMS: tuple[tuple[float, float], ...] = (
+    (-7.85951783, 1.0),
+    (1.84408259, 1.5),
+    (-11.7866497, 3.0),
+    (22.6807411, 3.5),
+    (-15.9618719, 4.0),
+    (1.80122502, 7.5),
+)
+
+#: Pa per bar.
+PA_PER_BAR: float = 1.0e5

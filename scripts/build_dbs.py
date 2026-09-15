@@ -544,6 +544,93 @@ def read_vibrational_energies(outcar: Path) -> list[float]:
     return real
 
 
+def read_vibration_summary(path: Path) -> list[float]:
+    """Return the real harmonic vibrational energies in eV from an ASE summary.
+
+    This is the ``vibration.txt`` / ``vib.txt`` written by
+    :meth:`ase.vibrations.Vibrations.summary` -- a fixed-width table whose
+    second column is meV and whose imaginary modes carry a trailing ``i``::
+
+          #    meV     cm^-1
+        ---------------------
+          0    6.6i     53.1i
+          1    6.3      50.5
+
+    A separate reader from :func:`read_vibrational_energies` because the ORR
+    adsorbate runs have no VASP frequency table at all: their modes were
+    computed by ASE finite differences, so ``OUTCAR.vib`` holds none and the
+    numbers exist only here and in the ``vib.*.traj`` files.
+
+    Imaginary modes are **dropped** with a warning, per work plan section 5.3
+    and Ronan's ruling of 2026-09-15.  The baseline's own per-directory
+    ``thermo.py`` instead strips the ``i`` and treats the magnitude as a real
+    mode, so the two will not agree to the last meV; that is intended, and the
+    report says so.  Near-zero real modes are kept: they are frustrated
+    translations and rotations of the adsorbate, and ``HarmonicThermo`` expects
+    them.
+
+    **Only the first table is read.**  A rerun appends a second summary to the
+    same file rather than replacing it -- ``PdN4C12/oh_on_pd/vibration.txt``
+    holds two -- and concatenating them silently doubles the mode count and the
+    zero-point energy (0.356 eV would become 0.712 eV there).  A repeated table
+    that differs from the first is refused outright, because then the file does
+    not say which run is current and no choice here can be defended.
+
+    Raises
+    ------
+    ParseError
+        If no table is found, or if the file holds two tables that disagree.
+    """
+    tables: list[list[tuple[str, int]]] = []
+    current: list[tuple[str, int]] = []
+    for raw in path.read_text(errors="replace").splitlines():
+        tokens = raw.split()
+        if len(tokens) < 2 or not tokens[0].isdigit():
+            continue
+        index = int(tokens[0])
+        if current and index <= current[-1][1]:
+            tables.append(current)
+            current = []
+        current.append((tokens[1], index))
+    if current:
+        tables.append(current)
+    if not tables:
+        raise ParseError("no vibrational frequencies found in " + str(path))
+
+    first = [value for value, _ in tables[0]]
+    for extra in tables[1:]:
+        if [value for value, _ in extra] != first:
+            raise ParseError(
+                str(path) + " holds " + str(len(tables)) + " vibration tables that "
+                "do not agree; the file does not say which run is current, so it "
+                "must be corrected by hand before this row can be built"
+            )
+    if len(tables) > 1:
+        _warn(
+            str(path) + " holds " + str(len(tables)) + " identical vibration "
+            "tables (a rerun appended rather than replaced); reading the first"
+        )
+
+    real: list[float] = []
+    imaginary = 0
+    for value in first:
+        if value.endswith("i"):
+            imaginary += 1
+            continue
+        try:
+            real.append(float(value) / 1000.0)
+        except ValueError:
+            continue
+    if not real:
+        raise ParseError("no real vibrational frequencies in " + str(path))
+    if imaginary:
+        _warn(
+            str(imaginary) + " imaginary mode(s) dropped from " + str(path)
+            + "; only the real modes are stored and used"
+        )
+    return real
+
+
 # ==========================================================================
 # Database writing
 # ==========================================================================
@@ -951,6 +1038,7 @@ def build_performance(
     append: bool = False,
     path_root: Path | None = None,
     reference_root: Path | None = None,
+    adsorbate_root: Path | None = None,
 ) -> int:
     """Write ``performance.db`` rows from a manifest (work plan section 5.3).
 
@@ -975,6 +1063,16 @@ def build_performance(
     # to name a machine (work plan section 2).
     ref_base = Path(reference_root) if reference_root is not None else base
     ref_rel_to = Path(reference_root) if reference_root is not None else rel_to
+    # The ORR adsorbate runs are site rows but live in a third tree again
+    # (paper1_pt_pd/calcs/normal_algo_Pd), so an entry says which root it means
+    # rather than the code guessing from the adsorbate name.
+    ads_base = Path(adsorbate_root) if adsorbate_root is not None else base
+    ads_rel_to = Path(adsorbate_root) if adsorbate_root is not None else rel_to
+    roots = {
+        "site": (base, rel_to),
+        "reference": (ref_base, ref_rel_to),
+        "adsorbate": (ads_base, ads_rel_to),
+    }
     default_temp = (
         corr_temperature_k
         if corr_temperature_k is not None
@@ -986,8 +1084,14 @@ def build_performance(
 
     for entry in _manifest_entries(manifest):
         is_reference = entry.pop(_REFERENCE_FLAG, False)
-        entry_base = ref_base if is_reference else base
-        entry_rel_to = ref_rel_to if is_reference else rel_to
+        which = str(entry.pop(_ROOT_KEY, "reference" if is_reference else "site"))
+        if which not in roots:
+            raise ParseError(
+                str(entry.get("site_id")) + "/" + str(entry.get("adsorbate"))
+                + ": unknown root " + repr(which) + "; expected one of "
+                + ", ".join(sorted(roots))
+            )
+        entry_base, entry_rel_to = roots[which]
         kvp, atoms, data = _performance_row(
             entry, entry_base, entry_rel_to, default_temp, read
         )
@@ -1002,6 +1106,13 @@ def build_performance(
 #: can resolve their paths against --reference-root.  Stripped before the entry
 #: reaches ``_performance_row``, so it never becomes a database column.
 _REFERENCE_FLAG = "_is_reference"
+
+#: Optional manifest key naming which root an entry's paths resolve against:
+#: ``site`` (--root), ``reference`` (--reference-root) or ``adsorbate``
+#: (--adsorbate-root).  Defaults to ``reference`` for a ``references:`` entry
+#: and ``site`` otherwise.  Stripped before the entry reaches
+#: ``_performance_row``, so it never becomes a database column.
+_ROOT_KEY = "root"
 
 
 def _manifest_entries(manifest: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
@@ -1174,23 +1285,64 @@ def _thermal_corrections(
 ) -> tuple[dict[str, Any], list[float]]:
     """Return the cached thermal kvps and the vibrational energies of an entry.
 
-    A ``vib_outcar`` is parsed and the corrections computed with
+    A ``vib_outcar`` (VASP frequency table) or ``vib_summary`` (the
+    ``vibration.txt`` an ASE :class:`~ase.vibrations.Vibrations` run writes) is
+    parsed and the corrections computed with
     :class:`~ase.thermochemistry.HarmonicThermo`; otherwise the manifest must
     supply them together with ``corr_temperature_k``.  Nothing is defaulted
     silently: an entry that gives corrections without a temperature is an error,
     because the runtime has no way to know what the numbers mean.
+
+    **A gas reference caches no ``ts_ev`` and no ``dg_corr_ev``**, even when its
+    modes are read from a file.  A row that declares ``geometry`` is one the
+    runtime must evaluate with :class:`~ase.thermochemistry.IdealGasThermo` at
+    the temperature and pressure actually asked for -- the translational and
+    rotational entropy of a free molecule is not a constant that survives being
+    cached, and these references are used at the synthesis temperature (900 C)
+    as well as at the experiment temperature.  Writing a harmonic ``ts_ev``
+    here would hand the runtime a plausible wrong number to prefer.  The real
+    modes are still stored, because ``IdealGasThermo`` needs them.
+
+    ``vib_modes_only`` is the third spelling and the narrowest: it stores the
+    modes of a vibration summary and computes **nothing** from them, leaving
+    whatever ``zpe_ev``/``h0_ev`` the entry gives untouched.  It exists for the
+    three baseline gas references -- H2, N2, NH3 -- whose cached corrections are
+    the rounded values the published formation energies were built from and
+    cannot be recomputed without moving them (recomputing H2's ZPE from 0.27 to
+    0.282 eV moves every Delta G_f by about 0.19 eV through mu_N), while Phase 6
+    still needs the real modes to evaluate an ideal-gas free energy at an
+    arbitrary temperature and pressure.  The row then deliberately carries a
+    cached ZPE and a set of modes that do not quite agree; the difference is the
+    baseline's rounding, it is 8 meV in G(H2), and the report says which half of
+    the package used which.
     """
     vib: list[float] = []
     thermal: dict[str, Any] = {}
+    is_gas_reference = entry.get("geometry") is not None
 
-    if "vib_outcar" in entry:
+    if "vib_modes_only" in entry:
+        if "vib_outcar" in entry or "vib_summary" in entry:
+            raise ParseError(
+                site_id + "/" + adsorbate + ": vib_modes_only cannot be combined "
+                "with vib_summary or vib_outcar; they disagree about whether the "
+                "corrections are read from the modes or given in the manifest"
+            )
+        vib = read_vibration_summary(_resolve(base, entry["vib_modes_only"]))
+
+    if "vib_outcar" in entry or "vib_summary" in entry:
         temperature = float(
             entry.get("corr_temperature_k", default_temp)
             if entry.get("corr_temperature_k", default_temp) is not None
             else _require_temperature(site_id, adsorbate)
         )
-        vib = read_vibrational_energies(_resolve(base, entry["vib_outcar"]))
-        thermal.update(harmonic_corrections(vib, temperature))
+        if "vib_summary" in entry:
+            vib = read_vibration_summary(_resolve(base, entry["vib_summary"]))
+        else:
+            vib = read_vibrational_energies(_resolve(base, entry["vib_outcar"]))
+        computed = harmonic_corrections(vib, temperature)
+        if is_gas_reference:
+            computed = {k: v for k, v in computed.items() if k != "ts_ev"}
+        thermal.update(computed)
         thermal["corr_temperature_k"] = temperature
     else:
         given = {k: entry[k] for k in ("zpe_ev", "cp_ev", "ts_ev") if k in entry}
@@ -1210,6 +1362,8 @@ def _thermal_corrections(
             thermal.update({k: float(v) for k, v in given.items()})
             thermal["corr_temperature_k"] = float(temperature)
 
+    if is_gas_reference:
+        thermal.pop("ts_ev", None)
     if {"zpe_ev", "cp_ev", "ts_ev"}.issubset(thermal):
         thermal["dg_corr_ev"] = (
             float(thermal["zpe_ev"]) + float(thermal["cp_ev"]) - float(thermal["ts_ev"])
@@ -1411,6 +1565,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="base for the paths of shared reference calculations, when they "
         "live outside --root (e.g. the graphene sheet)",
     )
+    p_perf.add_argument(
+        "--adsorbate-root",
+        default=None,
+        help="base for the paths of entries marked 'root: adsorbate' -- the ORR "
+        "intermediate runs, which live outside --root again",
+    )
 
     p_sites = sub.add_parser("sites", help="build xps and xanes for a whole paper")
     p_sites.add_argument("--sites", required=True, help="YAML site description")
@@ -1469,6 +1629,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 path_root=Path(args.path_root) if args.path_root else None,
                 reference_root=(
                     Path(args.reference_root) if args.reference_root else None
+                ),
+                adsorbate_root=(
+                    Path(args.adsorbate_root) if args.adsorbate_root else None
                 ),
             )
         elif args.command == "sites":

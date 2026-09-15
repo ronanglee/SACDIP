@@ -226,7 +226,9 @@ def resolve_candidates(
     preferred: str | None = None
     references = References()
     if performance_db is not None:
-        by_solvation = query.select_performance_by_solvation(performance_db)
+        by_solvation = query.select_performance_by_solvation(
+            performance_db, with_atoms=True
+        )
         preferred = query.preferred_solvation(performance_db, solvation)
         reference_rows = by_solvation.pop(schema.REFERENCE_SITE_ID, {})
         # Reference species are stored under whichever treatment they were run

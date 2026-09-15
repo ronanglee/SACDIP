@@ -81,6 +81,30 @@ databases:
   performance: performance.db
   candidate_filter: {metal: Pd}
 
+performance:
+  # Which solvation treatment step [F] takes its rows from.  Leave it out to
+  # let the database decide -- implicit where it exists, vacuum otherwise.
+  # Naming one is never answered with another: a site that lacks it is reported
+  # as having no performance data rather than answered in vacuum.
+  # The Pd ORR runs are all solvated, so implicit is what this sample uses.
+  solvation: implicit
+  # How the computational hydrogen electrode prices H2O.  "saturation" is the
+  # convention: liquid water, evaluated as gas-phase water at the pressure the
+  # two phases are in equilibrium at (0.0317 bar at 25 degC, from the IAPWS-95
+  # saturation line, so it follows the experiment temperature).
+  #
+  # This is not a preference.  The 4.92 eV and 3.52 eV in the limiting
+  # potentials, and the 1.23 V and 0.70 V they came from, are liquid-water
+  # quantities; referencing gas-phase H2O at 1 bar instead raises every
+  # adsorbate free energy by 0.089 eV per H2O and moves the 4-electron
+  # equilibrium potential to about 1.19 V.  Write
+  #   water_reference: explicit
+  #   water_pressure_bar: 0.035
+  # to reproduce a published number that fixed the literature's 0.035 bar --
+  # which is the saturation pressure at 300 K, not at 25 degC; the two differ
+  # by 2.8 meV per H2O.
+  water_reference: saturation
+
 output:
   dir: results
   figures: true

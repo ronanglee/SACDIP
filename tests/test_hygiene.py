@@ -499,3 +499,28 @@ def test_a_plain_value_error_is_not_caught_by_the_family():
     assert not issubclass(ValueError, SacdipError)
     assert not issubclass(RuntimeError, SacdipError)
     assert issubclass(SacdipError, Exception)
+
+
+#: Gas free energies the group's ORR baseline hard-codes in
+#: ``mkm_analysis/ORR_MKM/base_model/grep_values.py``.  They were built from a
+#: different set of DFT settings than ``performance.db`` holds -- ``dg_h2 =
+#: -7.124`` cannot be rebuilt from the database's H2 row under any convention --
+#: so importing one as a literal silently mixes two calculations.
+BASELINE_GAS_LITERALS: tuple[str, ...] = ("7.124", "12.759", "12.839671")
+
+
+def test_no_baseline_gas_free_energy_is_hard_coded():
+    """Work plan Phase 6 gate: every gas reference is recomputed from the db.
+
+    A string scan rather than a numeric one, because the failure this guards
+    against is somebody pasting a number out of the baseline script to make a
+    comparison come out -- and that arrives as a literal, spelled the same way.
+    """
+    offenders = [
+        f"{p.relative_to(REPO)}:{i}: {line.strip()}"
+        for p in _source_files()
+        for i, line in enumerate(_read(p).splitlines(), 1)
+        for literal in BASELINE_GAS_LITERALS
+        if literal in line
+    ]
+    assert not offenders, offenders

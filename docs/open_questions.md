@@ -4,13 +4,14 @@ Work plan section 8 lists five; this file tracks their live status plus what the
 Phase 1 build and its QA review turned up. Items marked **blocking** stop a named
 phase from reproducing a published number.
 
-**C is closed on both halves.** The convention was ruled on 15 Sep 2026 (the
-CHE references liquid water, at the vapour saturation pressure); the data half
-was answered the same day when you pointed at
-`asm_orr_rxn/paper1_pt_pd/calcs/normal_algo_Pd`. The runs are there, they read,
-and their settings match the `clean` rows already in `performance.db`. **Phase 6
-is unblocked**; what it inherits, including three things worth your eye before
-it starts, is in C below. Phases 2-5 do not touch either half.
+**C is closed and Phase 6 is built.** The convention was ruled on 15 Sep 2026
+(the CHE references liquid water, at the vapour saturation pressure); the data
+half was answered the same day when you pointed at
+`asm_orr_rxn/paper1_pt_pd/calcs/normal_algo_Pd`, and you ruled on `OUTCAR.RDip`,
+the imaginary modes and the H2O run. All of it is now in `performance.db` and in
+the package. **Two things Phase 6 decided for itself are in L below and are the
+only items in this file that are still waiting on you.** Phases 2-5 do not touch
+either half and none of their numbers moved.
 
 **Phase 4's four items, H, I, J and K, are closed by your ruling of
 15 Sep 2026** ("go with your recommendations"). Each is kept below with what was
@@ -188,10 +189,12 @@ is `LSOL` and the mesh, and both differences are what a gas-phase reference
 should have. Following the H2 row's convention, the energy to use is
 **`OUTCAR.R` = -12.840720 eV**.
 
-**What is needed from you:** confirmation that Phase 6 may write the H2O `_ref`
-row from `kinetics/orr/pt_mnc/H2O/OUTCAR.R`, or the run you would rather it
-used. Nothing has been written to `performance.db`; this is a survey result, not
-a decision taken.
+**Closed by your ruling of 15 Sep 2026**: the row is written from
+`molecule/H2O/OUTCAR.R` under `--reference-root`, which is the same calculation
+as the three `kinetics/orr/*_mnc/H2O` copies. E = -12.840720 eV, modes from
+`vib.txt`, `geometry: nonlinear`, `symmetry_number: 2`. `performance.db` now
+holds 48 rows: the 27 ORR adsorbate rows for all nine sites, the H2O reference,
+and the 20 that were there before -- unchanged in every kvp.
 
 Phases 1-5 are unaffected: identification and stability need none of this.
 
@@ -544,22 +547,111 @@ Table 1 numbers.
 
 ---
 
+## Decisions Phase 6 took that you may want to overrule
+
+### L. Two Phase 6 choices, both small, both visible in every limiting potential
+
+Neither blocked the build and both are defensible, but each moves a number and
+each departs slightly from a figure written down elsewhere, so they are here
+rather than buried in a commit message.
+
+#### L1. The water pressure is computed, not the literature's 0.035 bar
+
+Your ruling says "gas-phase H2O at the water/vapour equilibrium pressure --
+0.035 bar at 298.15 K, the saturation pressure at the input temperature in
+general". The general statement and the specific number disagree slightly, and
+the build followed the general one: `performance/thermal.py` evaluates the
+IAPWS-95 saturation line (Wagner & Pruss 2002) at the input temperature.
+
+**0.035 bar is the saturation pressure at 300 K, not at 298.15 K.** At 298.15 K
+the correlation gives **0.0317 bar**. The correlation is checked against a
+number that is defined rather than measured -- it returns 1.0132 bar at
+100 degC, the boiling point -- so it is the statement, not the literature value,
+that is off by a couple of tenths of a kelvin.
+
+What it costs: kT ln(0.035/0.0317) = **2.8 meV** per H2O in the reference, so
+5.6 meV in Delta G(OOH*) and in U_L. That is why the work plan's +0.0861 eV for
+a switch to 1 bar reads **+0.0887 eV** in the report -- same quantity, measured
+from the saturation pressure instead of from 0.035 bar.
+
+**Why computed rather than fixed:** work plan section 6.1 forbids hard-coding
+298.15 K anywhere, and a fixed 0.035 bar is exactly that -- a room-temperature
+constant that would silently stay put when someone runs the same input at
+60 degC. `performance.water_reference: explicit` with
+`water_pressure_bar: 0.035` reproduces the literature convention exactly, and
+the report says which was used every time.
+
+**To overrule:** say so and the example input file changes two lines.
+
+#### L2. Selectivity falls back to the overpotential when U_L cannot discriminate
+
+The work plan's criterion is "2e--favoured where U_L(2e-) > U_L(4e-)". On the
+Pd data that comparison is a **tie for every single site**, and not by accident:
+both paths share their first step, O2 + (H+ + e-) -> OOH*, and on the
+weak-binding leg that step limits both, so the two limiting potentials are equal
+by construction. Reporting nine ties would have been literally correct and
+useless.
+
+So when both limiting steps are that shared step, the verdict comes from the
+overpotential against each path's own equilibrium potential instead: eta(2e-) =
+0.43 V against eta(4e-) = 0.96 V for PdN4C10. A shared limiting step therefore
+always favours peroxide -- the two differ by exactly 1.23 - 0.70 = 0.53 V -- and
+**PdN4C10 comes out 2-electron selective**, which is work plan section 6.2's
+acceptance row and the paper's qualitative finding.
+
+Every result carries a `selectivity_basis` field saying which of the two
+comparisons produced the verdict, and the report prints the explanation whenever
+the fallback was used. **To overrule:** the fallback can be removed and the
+criterion left to return "tie", in one function.
+
+#### L3. The gas references are priced by two different routes (no ruling needed)
+
+Recorded because it will look like an inconsistency to anyone reading the code,
+and it is one -- a deliberate one.
+
+The `_ref` rows for H2, N2 and NH3 carry the baseline's **rounded** corrections
+(`zpe_ev: 0.27` for H2), and the published formation energies were built from
+them: recomputing H2's ZPE from its own vibration run gives 0.282 eV, and that
+12 meV travels through mu_N = n[G(NH3) - 3/2 G(H2)] + ... into every Delta G_f
+as about **0.19 eV** -- enough to change which sites pass the screen. So those
+kvps must not move.
+
+Phase 6, however, needs a gas free energy at an arbitrary temperature and
+pressure, which no cached constant provides. The build therefore **added the
+real vibrational modes** to those three rows as a data array, changing no kvp,
+using a new `vib_modes_only` manifest key. The identification half goes on using
+the cached values through the NIST tables; the performance half uses the modes
+through `IdealGasThermo`. The two routes differ by 8 meV in G(H2), 9 in G(N2)
+and 26 in G(NH3), and the report discloses it.
+
+Verified before the swap: the rebuilt `performance.db` differs from the previous
+one in exactly three data arrays and in **no kvp, no energy and no structure**.
+
+---
+
 ## Data gaps found in Phase 1 (not blocking, but the report must say so)
 
-### D. Three sites were never run with implicit solvent
+### D. Three sites have no implicit-solvent **clean slab** — sharper since Phase 6
 
 `PdN4C8`, `PdN4C12` and `Pd4N3C10` have no `OUTCAR.opt_sol` in the
 formation-energy backups. Their vacuum energies are complete, so PDF Table 3 (a
 vacuum quantity) is unaffected.
 
-Phase 6's `stability.py` reports solvated ΔG_f, and will therefore cover six of
-the nine sites. `link.resolve_candidates` falls back to vacuum for the other
-three **with a warning** rather than silently mixing treatments; if the input
-file explicitly asks for `implicit`, those sites get no performance data at all
-rather than an answer under a treatment nobody asked for.
+**The ORR rows sharpened this rather than fixing it.** Those three sites *do*
+have implicit-solvent `OOH`, `O` and `OH` rows — every adsorbate run in
+`normal_algo_Pd` is solvated — so "does this site have an implicit row" no
+longer finds the gap. What is missing is the solvated bare slab, and that is the
+half that matters: ΔG(ads) = G(ads) − G(clean) is only meaningful at one
+solvation, so without it no adsorption energy can be formed for them at all.
+
+Phase 6 therefore reports those three as unavailable with the reason stated, and
+refuses to pair a solvated adsorbate with a vacuum slab — which would put a
+whole solvation energy into every ΔG. `stability.py` covers six of the nine
+sites for the same reason and names the other three.
 
 Both of the sites that actually pass the ΔG_f ≤ 0 screen (`PdN4C10`,
-`PdN4C10+1N`) do have solvated energies, so the headline result is unaffected.
+`PdN4C10+1N`) have solvated energies for all four states, so the headline result
+is unaffected.
 
 ### E. Two ADF runs of `PdN4C8` produced no energy
 
@@ -654,6 +746,15 @@ QA suggests one extra line in the **Phase 6 QA gate** of work plan section 7:
 
 **Applied** to the Phase 6 QA gate, with the three per-gas error magnitudes
 spelled out in the gate line itself so it says what getting it wrong costs.
+
+**Honoured in the build.** `thermal._ideal_gas` raises `ThermalError` naming the
+row when a `geometry` row has no `data["vib_energies_ev"]`; there is no fallback
+to `zpe_ev + cp_ev` anywhere in the module.
+`test_performance.py::test_a_gas_reference_without_modes_raises_rather_than_guessing`
+strips the modes from the real H2 row and asserts the raise, and
+`test_a_gas_reference_goes_through_ideal_gas_thermochemistry` checks the *size*
+of the answer rather than only the label: the correction comes back negative,
+which it can only be once T·S is in it.
 
 ### From Phase 4 QA: one extra line for the Phase 7 QA gate
 

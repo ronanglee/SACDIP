@@ -55,6 +55,9 @@ LINESHAPES: tuple[str, ...] = ("gaussian", "voigt")
 #: ``xps.solver``: the deterministic active-set default, or multi-start SLSQP.
 SOLVERS: tuple[str, ...] = ("exact", "slsqp")
 
+#: ``performance.solvation``: the treatments ``performance.db`` distinguishes.
+SOLVATIONS: tuple[str, ...] = ("implicit", "vacuum")
+
 #: ``xanes.normalisation``: PDF Eq. 1 min-max normalises both spectra.
 NORMALISATIONS: tuple[str, ...] = ("minmax",)
 
@@ -278,6 +281,45 @@ class DatabasesInput:
         }
 
 
+#: What ``performance.water_reference`` may say.
+WATER_REFERENCES: tuple[str, ...] = ("saturation", "explicit")
+
+
+@dataclass(frozen=True)
+class PerformanceInput:
+    """Step [F]: how the ORR energetics are to be evaluated.
+
+    Attributes
+    ----------
+    solvation:
+        Which treatment the performance rows are taken from, or ``None`` to let
+        the database decide (``implicit`` where it exists, else ``vacuum``).
+        Naming one is never answered with another: a site that lacks it is
+        reported as having no performance data.
+    water_reference:
+        ``saturation`` -- the default and the convention -- evaluates the H2O
+        reference as gas-phase water at the saturation pressure of the
+        experiment temperature, which is how liquid water is priced from a
+        gas-phase calculation.  ``explicit`` uses ``water_pressure_bar``
+        instead, for reproducing a published number that fixed a pressure.
+    water_pressure_bar:
+        The pressure for ``explicit``; ``None`` for ``saturation``.
+
+    Notes
+    -----
+    This block is why the water convention is an input key rather than a
+    constant.  It is not a preference: the 4.92 eV and 3.52 eV in the limiting
+    potentials and the 1.23 V / 0.70 V equilibrium potentials are liquid-water
+    quantities, and referencing gas-phase H2O at 1 bar instead moves every
+    adsorbate free energy by +0.0861 eV per H2O.  Anyone who changes it is
+    changing which reaction is being modelled, so they have to write it down.
+    """
+
+    solvation: str | None
+    water_reference: str
+    water_pressure_bar: float | None
+
+
 @dataclass(frozen=True)
 class OutputInput:
     """The ``output`` block: where the report goes and whether figures are drawn."""
@@ -301,6 +343,7 @@ class SacdipInput:
     xanes: XanesInput
     screening: ScreeningInput
     databases: DatabasesInput
+    performance: PerformanceInput
     output: OutputInput
     source: Path
     base_dir: Path
@@ -646,6 +689,55 @@ def _parse_databases(block: Mapping[str, Any], base: Path) -> DatabasesInput:
     )
 
 
+def _parse_performance(block: Mapping[str, Any]) -> PerformanceInput:
+    """Build :class:`PerformanceInput`.
+
+    An explicit water reference must come with a pressure and a saturation one
+    must not, rather than either being ignored: a file that says ``explicit``
+    and gives no pressure has not said what it means, and one that gives a
+    pressure beside ``saturation`` believes a number that will not be used.
+    """
+    where = "performance"
+    _check_keys(
+        block, ("solvation", "water_reference", "water_pressure_bar"), where
+    )
+    solvation = block.get("solvation")
+    if solvation is not None:
+        solvation = _choice(solvation, SOLVATIONS, where + ".solvation")
+
+    reference = _choice(
+        block.get("water_reference", WATER_REFERENCES[0]),
+        WATER_REFERENCES,
+        where + ".water_reference",
+    )
+    pressure = block.get("water_pressure_bar")
+    if reference == "explicit":
+        if pressure is None:
+            raise InputError(
+                where + ".water_reference is 'explicit' but no "
+                "water_pressure_bar was given; say which pressure the water "
+                "reference is at, or use 'saturation'"
+            )
+        pressure = _number(pressure, where + ".water_pressure_bar")
+        if pressure <= 0.0:
+            raise InputError(
+                where + ".water_pressure_bar must be positive; got "
+                + repr(pressure)
+            )
+    elif pressure is not None:
+        raise InputError(
+            where + ".water_pressure_bar was given but water_reference is "
+            + repr(reference) + ", which computes the pressure from the "
+            "experiment temperature and would ignore it; set water_reference "
+            "to 'explicit' to use it"
+        )
+    return PerformanceInput(
+        solvation=solvation,
+        water_reference=reference,
+        water_pressure_bar=None if reference != "explicit" else float(pressure),
+    )
+
+
 def _parse_output(block: Mapping[str, Any], base: Path) -> OutputInput:
     """Build :class:`OutputInput`."""
     where = "output"
@@ -683,7 +775,16 @@ def loads(text: str, *, source: str | Path = "<string>") -> SacdipInput:
         raise InputError(str(source) + " is empty")
     _check_keys(
         document,
-        ("sacdip_version", "sample", "xps", "xanes", "screening", "databases", "output"),
+        (
+            "sacdip_version",
+            "sample",
+            "xps",
+            "xanes",
+            "screening",
+            "databases",
+            "performance",
+            "output",
+        ),
         str(source),
     )
 
@@ -708,6 +809,9 @@ def loads(text: str, *, source: str | Path = "<string>") -> SacdipInput:
         databases=_parse_databases(
             _require_mapping(_required(document, "databases", str(source)), "databases"),
             base,
+        ),
+        performance=_parse_performance(
+            _require_mapping(document.get("performance"), "performance")
         ),
         output=_parse_output(_require_mapping(document.get("output"), "output"), base),
         source=path,

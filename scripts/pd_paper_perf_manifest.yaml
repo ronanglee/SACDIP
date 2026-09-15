@@ -4,10 +4,14 @@
 #   python scripts/build_dbs.py perf \
 #       --manifest scripts/pd_paper_perf_manifest.yaml \
 #       --root <e_mnxc/Pd/backups> --reference-root <M_N4_X> \
+#       --adsorbate-root <paper1_pt_pd/calcs/normal_algo_Pd> \
 #       --out performance.db
 #
-# Site paths are relative to --root and shared-reference paths to
-# --reference-root, so that nothing here names a machine.
+# Site paths are relative to --root, shared-reference paths to --reference-root
+# and the ORR intermediates to --adsorbate-root, so that nothing here names a
+# machine.  The three trees are genuinely separate: the clean slabs come from
+# the e_mnxc backups, the gas and graphene references from another group's
+# project tree, and the adsorbate runs from the ORR paper's own calculations.
 #
 # STATUS
 #   * All nine site rows have a vacuum energy.  Six also have an implicit-solvent
@@ -21,16 +25,31 @@
 #     project tree, which the earlier Windows `Z:` mount did not expose), and all
 #     nine Table 3 formation energies reproduce from it -- see
 #     tests/test_db_pd_paper.py::test_table_3_formation_energies.
-#   * ONE REFERENCE IS STILL DELIBERATELY ABSENT: H2O, needed for the
-#     computational hydrogen electrode in Phase 6.  The file has been found and
-#     its energy verified; the reason it is not a row yet is in the TODO below.
-#   * The ORR adsorbate rows (OOH*, O*, OH*) are open question 2 and are not
-#     here yet; Phase 6 waits on them.
+#   * Every reference the two reactions need is present, H2O included; the
+#     computational hydrogen electrode of Phase 6 is fully served.
+#   * The ORR adsorbate rows (OOH*, O*, OH*) are here for all nine sites, from
+#     the third tree named under --adsorbate-root.  They are implicit-solvent
+#     runs, so the three sites with no solvated CLEAN slab -- PdN4C8, PdN4C12,
+#     Pd4N3C10 -- still cannot form an adsorption energy without mixing two
+#     solvation treatments, and Phase 6 reports them as such rather than mixing.
+#     Both identified sites, PdN4C10 and PdN4C10+1N, pair cleanly.
 
 site_id: _unset          # overridden per entry below
 metal: Pd
 functional: BEEF-vdW
 program: VASP
+
+# Temperature at which build_dbs.py evaluates the CACHED harmonic corrections
+# for any entry whose modes it reads from a file.  It is a convenience only:
+# the runtime re-evaluates every free energy at the input file's own
+# experiment_temperature_c and warns when that differs from this value by more
+# than 1 K (work plan section 4.3), so nothing downstream depends on it.
+#
+# 298.15 K, not the 298.0 K the baseline's per-directory thermo.py hard-codes as
+# kT = 0.02568 eV.  That is a deliberate 0.15 K difference: 298.15 K is the
+# standard state the rest of the package uses, and it means the cached numbers
+# will not reproduce the baseline's last decimal.  The report says so.
+corr_temperature_k: 298.15
 
 entries:
   - {site_id: PdN4C10,     metal: Pd, adsorbate: clean, solvation: vacuum,   outcar: PdN4C/OUTCAR.opt}
@@ -54,6 +73,74 @@ entries:
   # are complete, so Table 3 (a vacuum quantity) is unaffected; the solvated
   # stability of Phase 6 will cover six of the nine sites and must say so
   # rather than silently fall back to vacuum.
+
+  # ---------------------------------------------------------------------
+  # ORR intermediates (OOH*, O*, OH*) -- work plan Phase 6
+  # ---------------------------------------------------------------------
+  # Source: asm_orr_rxn/paper1_pt_pd/calcs/normal_algo_Pd, given to us by Ronan
+  # on 2026-09-15 and resolved against --adsorbate-root, because it is a third
+  # tree again: the clean rows above come from the e_mnxc backups and the shared
+  # references from another group's project tree.  Directory names are the
+  # pre-canonical ones (PdN4C -> PdN4C10, PdN4C+1N -> PdN4C10+1N,
+  # Pd4N3C -> Pd4N3C10, PdN4CA+1N-2 -> PdN4CA+1N), exactly as for the XPS and
+  # XANES trees.
+  #
+  # THE ENERGY IS OUTCAR.RDip (Ronan's ruling, 2026-09-15).  It is what the
+  # baseline's own per-directory thermo.py reads, and the bare OUTCAR disagrees
+  # with it by up to 0.124 eV -- PdN4C+1N/ooh_on_pd is -493.743 bare against
+  # -493.619 RDip, and PdN4C/o_on_pd -486.820 against -486.719.  On the other
+  # seven runs the two agree to under a meV.  A 0.124 eV error in ooh_on_pd
+  # moves U_L(2e-) by the same amount, so this is not a formatting preference.
+  # PdN4C+1N/oh_on_pd/OUTCAR is additionally truncated and unreadable while its
+  # OUTCAR.RDip reads, which settles the matter independently.
+  #
+  # THE MODES COME FROM vibration.txt, not OUTCAR.vib.  These frequencies were
+  # computed by ASE finite differences, so OUTCAR.vib carries no frequency
+  # table at all and the numbers exist only in the ASE summary and the
+  # vib.*.traj files.  Imaginary modes are DROPPED with a warning (Ronan's
+  # ruling, 2026-09-15, and work plan section 5.3); the baseline's thermo.py
+  # instead strips the `i` and keeps the magnitude, so the two will not agree to
+  # the last meV and the report says so.
+  #
+  # The runs are SOLVATED (LSOL, EB_K = 80) and their settings match the
+  # implicit clean rows above -- BEEF-vdW, ENCUT 600, 3x3x1 -- so an adsorption
+  # energy can be formed without mixing two calculation setups.
+
+  - {site_id: PdN4C10,    metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: PdN4C/ooh_on_pd/OUTCAR.RDip, vib_summary: PdN4C/ooh_on_pd/vibration.txt}
+  - {site_id: PdN4C10,    metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: PdN4C/o_on_pd/OUTCAR.RDip, vib_summary: PdN4C/o_on_pd/vibration.txt}
+  - {site_id: PdN4C10,    metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: PdN4C/oh_on_pd/OUTCAR.RDip, vib_summary: PdN4C/oh_on_pd/vibration.txt}
+
+  - {site_id: PdN4C10+1N, metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: PdN4C+1N/ooh_on_pd/OUTCAR.RDip, vib_summary: PdN4C+1N/ooh_on_pd/vibration.txt}
+  - {site_id: PdN4C10+1N, metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: PdN4C+1N/o_on_pd/OUTCAR.RDip, vib_summary: PdN4C+1N/o_on_pd/vibration.txt}
+  - {site_id: PdN4C10+1N, metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: PdN4C+1N/oh_on_pd/OUTCAR.RDip, vib_summary: PdN4C+1N/oh_on_pd/vibration.txt}
+
+  - {site_id: PdN4C8,     metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: PdN4C8/ooh_on_pd/OUTCAR.RDip, vib_summary: PdN4C8/ooh_on_pd/vibration.txt}
+  - {site_id: PdN4C8,     metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: PdN4C8/o_on_pd/OUTCAR.RDip, vib_summary: PdN4C8/o_on_pd/vibration.txt}
+  - {site_id: PdN4C8,     metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: PdN4C8/oh_on_pd/OUTCAR.RDip, vib_summary: PdN4C8/oh_on_pd/vibration.txt}
+
+  - {site_id: PdN4C12,    metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: PdN4C12/ooh_on_pd/OUTCAR.RDip, vib_summary: PdN4C12/ooh_on_pd/vibration.txt}
+  - {site_id: PdN4C12,    metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: PdN4C12/o_on_pd/OUTCAR.RDip, vib_summary: PdN4C12/o_on_pd/vibration.txt}
+  - {site_id: PdN4C12,    metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: PdN4C12/oh_on_pd/OUTCAR.RDip, vib_summary: PdN4C12/oh_on_pd/vibration.txt}
+
+  - {site_id: PdN4CA,     metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: PdN4CA/ooh_on_pd/OUTCAR.RDip, vib_summary: PdN4CA/ooh_on_pd/vibration.txt}
+  - {site_id: PdN4CA,     metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: PdN4CA/o_on_pd/OUTCAR.RDip, vib_summary: PdN4CA/o_on_pd/vibration.txt}
+  - {site_id: PdN4CA,     metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: PdN4CA/oh_on_pd/OUTCAR.RDip, vib_summary: PdN4CA/oh_on_pd/vibration.txt}
+
+  - {site_id: PdN4CA+1N,  metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: PdN4CA+1N-2/ooh_on_pd/OUTCAR.RDip, vib_summary: PdN4CA+1N-2/ooh_on_pd/vibration.txt}
+  - {site_id: PdN4CA+1N,  metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: PdN4CA+1N-2/o_on_pd/OUTCAR.RDip, vib_summary: PdN4CA+1N-2/o_on_pd/vibration.txt}
+  - {site_id: PdN4CA+1N,  metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: PdN4CA+1N-2/oh_on_pd/OUTCAR.RDip, vib_summary: PdN4CA+1N-2/oh_on_pd/vibration.txt}
+
+  - {site_id: PdN4CZ,     metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: PdN4CZ/ooh_on_pd/OUTCAR.RDip, vib_summary: PdN4CZ/ooh_on_pd/vibration.txt}
+  - {site_id: PdN4CZ,     metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: PdN4CZ/o_on_pd/OUTCAR.RDip, vib_summary: PdN4CZ/o_on_pd/vibration.txt}
+  - {site_id: PdN4CZ,     metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: PdN4CZ/oh_on_pd/OUTCAR.RDip, vib_summary: PdN4CZ/oh_on_pd/vibration.txt}
+
+  - {site_id: PdN4CZ+1N,  metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: PdN4CZ+1N/ooh_on_pd/OUTCAR.RDip, vib_summary: PdN4CZ+1N/ooh_on_pd/vibration.txt}
+  - {site_id: PdN4CZ+1N,  metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: PdN4CZ+1N/o_on_pd/OUTCAR.RDip, vib_summary: PdN4CZ+1N/o_on_pd/vibration.txt}
+  - {site_id: PdN4CZ+1N,  metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: PdN4CZ+1N/oh_on_pd/OUTCAR.RDip, vib_summary: PdN4CZ+1N/oh_on_pd/vibration.txt}
+
+  - {site_id: Pd4N3C10,   metal: Pd, adsorbate: OOH, solvation: implicit, root: adsorbate, outcar: Pd4N3C/ooh_on_pd/OUTCAR.RDip, vib_summary: Pd4N3C/ooh_on_pd/vibration.txt}
+  - {site_id: Pd4N3C10,   metal: Pd, adsorbate: O,   solvation: implicit, root: adsorbate, outcar: Pd4N3C/o_on_pd/OUTCAR.RDip, vib_summary: Pd4N3C/o_on_pd/vibration.txt}
+  - {site_id: Pd4N3C10,   metal: Pd, adsorbate: OH,  solvation: implicit, root: adsorbate, outcar: Pd4N3C/oh_on_pd/OUTCAR.RDip, vib_summary: Pd4N3C/oh_on_pd/vibration.txt}
 
 references:
   # Bulk Pd chemical potential used for every formation energy in the paper.
@@ -84,9 +171,31 @@ references:
   # dg_corr_ev wrong by 0.40 (H2), 0.59 (N2) and 0.60 eV (NH3) at 298.15 K --
   # silently, because corr_temperature_k then equals the example input's
   # experiment temperature and the mismatch warning never fires.
+  # THE MODES ARE STORED, THE CORRECTIONS ARE NOT RECOMPUTED FROM THEM.
+  # vib_modes_only reads molecule/<X>/vib.txt -- the vibration run of the very
+  # calculation these energies come from, under --reference-root beside the
+  # H2O entry below -- and puts the real modes in the row's data array without
+  # touching zpe_ev or h0_ev.  Both halves of that are deliberate:
+  #
+  #   * The modes are needed because Phase 6 evaluates every gas reference with
+  #     IdealGasThermo at the run's own temperature and pressure, and that needs
+  #     a mode list.  Without them H2 -- half of the computational hydrogen
+  #     electrode -- cannot be priced at all.
+  #   * The cached zpe_ev/h0_ev must NOT move, because they are the rounded
+  #     values the published formation energies were built from.  Recomputing
+  #     H2's ZPE from the modes gives 0.282 eV instead of 0.27, and that 12 meV
+  #     travels through mu_N = n[G(NH3) - 3/2 G(H2)] + ... into every Delta G_f
+  #     as about 0.19 eV -- enough to change which sites pass the screen.
+  #
+  # So these rows carry a cached ZPE and a set of modes that disagree by the
+  # baseline's rounding.  It is 8 meV in G(H2) between the two routes; the
+  # identification half uses the cached values through the NIST tables and the
+  # performance half uses the modes through IdealGasThermo, and the report says
+  # so rather than leaving a reader to find it.
   - adsorbate: H2
     formula: H2
     metal: none
+    vib_modes_only: molecule/H2/vib.txt
     energy_ev: -7.178
     zpe_ev: 0.27
     h0_ev: 0.09
@@ -98,6 +207,7 @@ references:
   - adsorbate: N2
     formula: N2
     metal: none
+    vib_modes_only: molecule/N2/vib.txt
     energy_ev: -13.935
     zpe_ev: 0.14
     h0_ev: 0.09
@@ -109,6 +219,7 @@ references:
   - adsorbate: NH3
     formula: NH3
     metal: none
+    vib_modes_only: molecule/NH3/vib.txt
     energy_ev: -18.461
     zpe_ev: 0.89
     h0_ev: 0.11
@@ -139,33 +250,43 @@ references:
     solvation: vacuum
     outcar: carbon_sheet/grephene/OUTCAR.opt
 
-  # TODO(open question C, docs/open_questions.md): H2O and the OOH*/O*/OH*
-  # adsorbate rows, for Phase 6.
+  # The water reference for the computational hydrogen electrode.
+  # RONAN'S RULING, 2026-09-15: this run, molecule/H2O, under --reference-root
+  # beside the graphene sheet.  It is the same calculation as
+  # kinetics/orr/{pt,fe,ni}_mnc/H2O -- three byte-identical copies -- and it is
+  # the run the baseline's own dg_h2o = -12.759 was built from.
   #
-  # The H2O reference has been located and its energy verified: it is
-  # molecule/H2O/OUTCAR under the same --reference-root as the sheet above,
-  # E = -12.839671 eV, BEEF-vdW (GGA = bf), ENCUT 600 eV, with an OUTCAR.vib
-  # alongside it.
+  # OUTCAR.R, not OUTCAR, because that is the convention the H2 row above
+  # already follows: molecule/H2/OUTCAR.R is -7.178226 eV and the H2 row carries
+  # -7.178, agreeing to 0.2 meV, whereas its bare OUTCAR is -7.176330.  Taking
+  # H2O from the same file of the same tree puts the two references of the CHE
+  # on one footing, which is the whole point of the dg_h2 = -7.124 warning
+  # below: the baseline's H2 came from somewhere else entirely.
   #
-  # THE CONVENTION IS NOW SETTLED (Ronan's ruling on open question C,
-  # 2026-09-15): the H2O reference is LIQUID water, evaluated as gas-phase H2O
-  # at the water/vapour saturation pressure -- 0.035 bar at 298.15 K.  The
-  # reason is that the work plan's own U_L constants (4.92 and 3.52 eV) and
-  # equilibrium potentials (1.23 / 0.70 V) are liquid-water quantities; 1 bar
-  # would shift every adsorbate free energy by +0.0861 eV per H2O in the
-  # reference and move U_eq to 1.187 V.
+  # Settings match the adsorbate runs on the two things that matter for a gas
+  # reference -- BEEF-vdW (GGA = bf) and ENCUT 600 -- while correctly differing
+  # on the two that should differ: no LSOL (a gas reference is not solvated)
+  # and a Gamma-only mesh (an isolated molecule).
   #
-  # NOTE THIS DEPARTS FROM THE BASELINE.  mkm_analysis/ORR_MKM/base_model/
-  # grep_values.py hard-codes dg_h2o = -12.759, which rebuilds from the OUTCAR
-  # below at 1 BAR to 4 meV and misses the liquid value by 90 meV.  Its
-  # o2_christensen = 0.2 empirical O2 correction may be absorbing part of that.
+  # NO ts_ev IS WRITTEN, as for the other gases, and here the build enforces it:
+  # an entry that declares `geometry` is a gas reference, so build_dbs.py stores
+  # the real modes and the ZPE but refuses to cache a harmonic entropy for it.
+  # The runtime must evaluate IdealGasThermo at the temperature AND PRESSURE
+  # asked for -- 0.035 bar, the saturation pressure, since the ruling on the
+  # convention makes this reference liquid water.
   #
-  # THE ROW IS STILL NOT WRITTEN, and not because of the convention: it must
-  # come from the same calculation settings as the OOH*/O*/OH* runs, which do
-  # not exist yet.  Writing it alone is the failure mode the Phase 1 review
-  # caught with `ts_ev: 0.0`.  Phase 6 activates it together with the
-  # adsorbates.
-  #
+  # vibration comes from vib.txt (the ASE summary); OUTCAR.vib holds no
+  # frequency table, exactly as for the adsorbates.
+  - adsorbate: H2O
+    metal: none
+    root: reference
+    outcar: molecule/H2O/OUTCAR.R
+    vib_summary: molecule/H2O/vib.txt
+    corr_temperature_k: 298.15
+    geometry: nonlinear
+    symmetry_number: 2
+    spin: 0.0
+
   # Phase 6 must RECOMPUTE every gas reference from these rows via
   # thermal.free_energy and import no literal from the baseline: its
   # dg_h2 = -7.124 cannot be rebuilt from the H2 row above (E = -7.178,

@@ -80,6 +80,42 @@ def _load_and_validate(path: str) -> tuple[Any, int]:
     return parsed, (0 if report.ok else 2)
 
 
+def _performance_summary(result) -> list[str]:
+    """One line per identified site from step [F], then the ensemble.
+
+    The distribution is the headline, so the ORR numbers go under it rather than
+    over it -- but they do go on the terminal: a run that computed a limiting
+    potential and mentioned it only inside a file invites the reader to trust
+    the summary and never open the report.  Absent when the stage did not run;
+    its reason is already in the report and in the warning count.
+    """
+    stage = result.performance
+    if not stage.available or stage.result is None:
+        return []
+    lines = []
+    for site_id, site in sorted(stage.result.sites.items()):
+        if site.u_l_2e_v is None:
+            continue
+        if site.u_l_4e_v is None:
+            lines.append(
+                site_id + ": U_L(2e-) = " + format(site.u_l_2e_v, ".2f")
+                + " V; the 4-electron path is incomplete"
+            )
+            continue
+        lines.append(
+            site_id + ": U_L(4e-) = " + format(site.u_l_4e_v, ".2f")
+            + " V, U_L(2e-) = " + format(site.u_l_2e_v, ".2f")
+            + " V, " + site.selectivity + "-selective"
+        )
+    ensemble = stage.result.ensemble
+    if ensemble is not None and ensemble.descriptor_ev is not None:
+        lines.append(
+            "ensemble: dG(OOH*) = " + format(ensemble.descriptor_ev, ".2f")
+            + " eV, " + ensemble.selectivity + "-selective"
+        )
+    return lines
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     """``sacdip run input.yaml`` -- the whole pipeline, then the report."""
     from .errors import SacdipError
@@ -113,6 +149,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         "fit R^2 = " + format(result.distribution.result.r_squared, ".4f")
         + " over " + str(len(result.screen.result.passing)) + " passing site(s)"
     )
+    for line in _performance_summary(result):
+        print(line)
     print("report:  " + str(paths.report_md))
     print("result:  " + str(paths.result_json))
     for path in paths.figures:

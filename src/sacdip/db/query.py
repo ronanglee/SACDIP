@@ -356,7 +356,7 @@ def select_performance(
 
 
 def select_performance_by_solvation(
-    path: str | Path, **extra: Any
+    path: str | Path, *, with_atoms: bool = False, **extra: Any
 ) -> dict[str, dict[str, dict[str, Row]]]:
     """Return ``{site_id: {solvation: {adsorbate: Row}}}`` from ``performance.db``.
 
@@ -365,13 +365,17 @@ def select_performance_by_solvation(
     :func:`~sacdip.db.link.resolve_candidates` needs in order to prefer one
     treatment and fall back per site where it is missing.
 
+    ``with_atoms`` attaches the structures.  The performance stage needs them:
+    ideal-gas thermochemistry of a gas reference is built on the molecule's
+    moments of inertia and mass, which exist nowhere but in the stored geometry.
+
     Raises
     ------
     DatabaseError
         If the same (``site_id``, ``solvation``, ``adsorbate``) occurs twice.
     """
     out: dict[str, dict[str, dict[str, Row]]] = {}
-    for row in iter_rows(path, with_data=True, **extra):
+    for row in iter_rows(path, with_data=True, with_atoms=with_atoms, **extra):
         site = row.site_id
         solvation = str(row["solvation"])
         adsorbate = str(row["adsorbate"])

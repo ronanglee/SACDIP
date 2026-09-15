@@ -23,24 +23,37 @@ DOI [10.11583/DTU.30416629](https://doi.org/10.11583/DTU.30416629).
 
 ## Status
 
-Version `0.1.0.dev0` — **phases 0 to 5 complete**: identification works end to end.
+Version `0.1.0.dev0` — **phases 0 to 6 complete**: identification and performance both
+work end to end.
 
-- `sacdip run input.yaml` runs steps [A]–[E] of the paper's Scheme 1 — the thermodynamic
+- `sacdip run input.yaml` runs steps [A]–[F] of the paper's Scheme 1 — the thermodynamic
   screen, the XANES sanity check, the ΔSCF extrapolation, the distribution fit with its
-  sensitivity sweep, and the Boltzmann check — and writes `result.json`, `report.md` and
-  four figures.
+  sensitivity sweep, the Boltzmann check and the ORR volcano — and writes `result.json`,
+  `report.md` and five figures.
 - `sacdip validate input.yaml` checks an input file against its spectra and its databases
   and prints every problem it finds at once.
 - `sacdip db check|info|sites` inspects the databases. The three for the nine Pd sites of
   the paper are shipped in `examples/pdnc/`, beside the input file that uses them.
-- **Step [F], ORR performance, is not built** (phase 6). The report says so, lists the
-  adsorbate states `performance.db` is missing for each identified site (`OOH`, `O` and
-  `OH`), and names separately the gas reference row it is missing for all of them
-  (`H2O`) -- the computational hydrogen electrode needs that one too.
+- **Step [F], ORR performance, reports ΔG(OOH\*), ΔG(O\*) and ΔG(OH\*) at the experiment
+  temperature, both limiting potentials, the selectivity, one volcano figure carrying the
+  4- and 2-electron envelopes together, and ΔG_f in both solvation treatments.** A site
+  whose database rows are incomplete degrades rather than fails: without `O`/`OH` only the
+  2-electron leg is reported, without `OOH` the descriptor comes from the OH\* scaling
+  relation and is flagged, and a site whose clean slab is at a different solvation than its
+  adsorbates is reported as unavailable rather than answered by mixing the two.
 
 Running the shipped example reproduces the paper: **PdN₄C₁₀ 59.3 %, PdN₄C₁₀+1N 40.7 %**
 with R² = 0.9830, and a one-at-a-time uncertainty envelope of 51–67 %. Every published
 number in work plan section 6.2 is asserted in `tests/test_pipeline_pdnc.py`.
+
+Step [F] then puts both identified sites on the weak-binding leg of the volcano —
+ΔG(OOH\*) = 4.65 eV against the 4-electron peak at 4.06 eV — so the first reduction,
+O₂ + (H⁺ + e⁻) → OOH\*, limits **both** reaction paths and U_L(2e⁻) equals U_L(4e⁻) at
+0.27 V by construction. The limiting-potential comparison therefore decides nothing there,
+and the selectivity comes from the overpotential against each path's own equilibrium
+potential: η(2e⁻) = 0.43 V against η(4e⁻) = 0.96 V. **PdN₄C₁₀ is 2-electron selective**,
+which is the paper's qualitative finding, and the report always says which of the two
+comparisons produced the verdict.
 
 ```bash
 sacdip run examples/pdnc/input.yaml
@@ -88,6 +101,8 @@ assumptions block is fiction.
 `db check` exits 1 on a hard violation of the cross-database rules and 0 otherwise; soft
 gaps (a site with no ORR data, an environment with too few cluster sizes) are printed as
 warnings, because such a site can still be identified — only its performance is unavailable.
+For the shipped Pd databases the remaining soft gap is `PdN4C8`, whose backup holds too few
+cluster sizes to extrapolate.
 
 Everything the program does is fixed by one input file — the shipped one is
 [`examples/pdnc/input.yaml`](examples/pdnc/input.yaml), and every path in it is resolved
@@ -139,6 +154,10 @@ databases:
   performance: performance.db
   candidate_filter: {metal: Pd}
 
+performance:
+  solvation: implicit              # omit to let the database choose
+  water_reference: saturation      # liquid water, as the vapour it is in equilibrium with
+
 output:
   dir: results/
   figures: true
@@ -165,7 +184,8 @@ tool for people with HPC access and is not imported by the runtime package:
 # one site at a time
 python scripts/build_dbs.py xps   --root <site dir> --site-id MN4C10 --metal Pd --out xps_clusters.db
 python scripts/build_dbs.py xanes --root <site dir> --site-id MN4C10 --metal Pd --out xanes_periodic.db
-python scripts/build_dbs.py perf  --manifest <manifest>.yaml --root <base> --out performance.db
+python scripts/build_dbs.py perf  --manifest <manifest>.yaml --root <base> \
+       --reference-root <shared refs> --adsorbate-root <ORR runs> --out performance.db
 
 # or a whole paper from one YAML description of its sites
 python scripts/build_dbs.py sites --sites scripts/pd_paper_sites.yaml --root <base> --out-dir .
@@ -201,6 +221,7 @@ send the output somewhere else.
 | `figures/xanes.png` | measured and calculated XANES for the passing sites |
 | `figures/extrapolation.png` | E_B against N^(−1/2), one panel per environment (PDF Fig. S10) |
 | `figures/distribution.png` | the fit, its components and their ±δ bands (PDF Fig. 3) |
+| `figures/volcano.png` | both limiting-potential envelopes against ΔG(OOH\*), each identified site, and the ensemble as one weighted point |
 
 The report always lists every assumption the answer depends on — both temperatures, *n*,
 σ and where it came from, the line shape, the solver, the XANES shift and whether it was
