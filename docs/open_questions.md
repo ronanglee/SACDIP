@@ -8,6 +8,13 @@ Nothing is blocking a phase right now. **C** still needs a decision from you
 before Phase 6 runs (which H2O convention the computational hydrogen electrode
 should use), but Phases 2-5 do not touch it.
 
+**Phase 4 raised four new items, H, I, J and K** — published values or
+descriptions that do not reproduce, none of which changes a conclusion. **I**
+and **K** want a decision from you, though nothing waits on either. **K** also
+records why the optional PDF Table 1 validation set is not shipped: three of
+its core-hole outputs are missing, failed or were rerun with a different
+functional.
+
 **A is closed.** The graphene reference is in `performance.db` and all nine
 Table 3 formation energies reproduce; see "Resolved" below.
 
@@ -115,6 +122,272 @@ must surface the discrepancy; that is still to do.
 
 ---
 
+## Published values that do not reproduce — found in Phase 4
+
+H and J are transcription errors in the paper; I is a published number that was
+never produced by a fit; K is a published table fitted on a different abscissa
+from the one the paper defines. All four are section 9 rule 2 cases: it can be shown *from the baseline code* that
+the expected number was not produced the way the work plan assumes, so the code
+is not wrong and the tolerance has not been touched. Neither moves the paper's
+conclusion. They need a decision from you only if PDF Table 1, Table 4 or
+section 3.1 is ever regenerated.
+
+Everything else in Phase 4 reproduces exactly: all four `E_B^VBM` (398.495,
+399.082, 399.272, 401.575 eV), the amplitudes 33.3 / 1.3 / 21.6 / 43.7 %, the
+distribution 59.3 / 40.7 %, R² = 0.9830, the coherent ±0.1 eV rows (60.0 % and
+51.4 %), the 51–67 % envelope, the 47/53 worst combined case, the 17/83
+independent extreme and the Voigt 62/38.
+
+### H. PDF Table 4's Δ_exp for the metal-free reference peak reads +0.6 eV; the data give +0.3 eV
+
+Table 4's `Δexp.pyrid.` column is `E_exp − E_calc` against the experimental
+pyridinic anchor at 398.2 eV. That holds for its first three rows:
+
+| row | E_B^VBM | Table 4 Δ_exp | 398.2 − E_B |
+|---|---|---|---|
+| PdN4C10 | 398.5 | −0.3 | −0.3 ✓ |
+| PdN4C10+1N (b) | 399.1 | −0.9 | −0.9 ✓ |
+| PdN4C10+1N (c) | 399.3 | −1.1 | −1.1 ✓ |
+| N-doped pyridinic | 397.9 | **+0.6** | **+0.3** ✗ |
+
+397.9 eV is what Table 1 lists for N-doped pyridinic N 1s (VBM), what section
+2.1.1 takes as the pyridinic reference ("Ibrahim et al. … 397.9 eV"), and where
+`xps_sensitivity.py::E_PYRIDINIC_NDOPED` places the peak. 398.2 − 397.9 = +0.3.
+The printed +0.6 is exactly twice that; it looks like a transcription slip.
+
+Two further pieces of evidence, from the Phase 4 QA review:
+
+1. PDF **Table 1** lists N-doped pyridinic N 1s with `E_B^VBM = 397.9` *and*
+   `E_B^exp = 397.9 [40]`, so 397.9 is pinned twice over. It is the Δ cell that
+   is wrong, not the E_B cell.
+2. The alternative reading — that the peak really sits at 398.2 − 0.6 = 397.6 eV
+   — was tested and refuted: the fit then gives amplitudes 53.1 / 0.0 / 15.9 /
+   30.9 % and a distribution of 76.9 / 23.1 %, contradicting Table 4's own
+   33/1/22/44 and section 3.1's 59/41. Only 397.9 reproduces the paper's other
+   numbers.
+
+**Nothing downstream moves.** The fit uses the peak's *position* (397.9 eV),
+not its printed Δ_exp, and it still comes out at the published 43.7 % of the
+envelope. Only the one table cell is affected.
+
+Phase 4 computes +0.3 and `test_metal_free_reference_delta_exp_is_plus_0_3_not_table_4s_plus_0_6`
+asserts it. Work plan section 6.2's Δ_exp row still says `+0.6`; that is the
+row to correct if you agree.
+
+### I. The three-site `sites.include: [PdN4CZ]` distribution (44/14/42 %) was never a fit
+
+Work plan section 6.2 expects PdN4C10 44 %, PdN4C10+1N 14 %, PdN4CZ 42 % at 1 %
+tolerance, from PDF section 3.1. **No least-squares solver reaches it**, and the
+reason is in the notebook.
+
+**The published triple comes from cell 7, which is off the published path in
+three separate ways.** Its own stored output prints the answer:
+
+    Final distribution of active sites:
+    {PdN4C10: 0.4347825877, PdN4C10+1N: 0.1428571545, PdN4CZ: 0.4223602577}
+
+i.e. 43.5 / 14.3 / 42.2 %, rounded in the paper to 44 / 14 / 42. That cell:
+
+1. **uses `sigma = 0.7` eV**, not the published 0.58 eV — on its own this puts
+   the cell outside everything section 3.1 reports;
+2. **types the amplitudes in by hand**: `amplitudes = [0.70, 0.12, 0.11, 0.68, 1.2]`,
+   which against the cell's printed row order (398.5 PdN4C10, 399.1 +1N, 399.3
+   +1N, 398.6 PdN4CZ, 397.9 reference) gives exactly the triple above;
+3. **scales each Gaussian by `/2`**, so the components are not unit-area and the
+   weights are not peak-area fractions.
+
+Work plan section 3 already marks cell 7 "(drop) — superseded by cells 9/10".
+Its printed R² is 0.9902 at σ = 0.7 eV; carrying its amplitude *ratios* over to
+the published σ = 0.58 eV gives R² = 0.932, against the **0.9842** the solver
+reaches on the same five peaks. Either way it is a hand-drawn illustration, not
+a fit.
+
+**Why no fit reproduces it.** PdN4CZ extrapolates to 398.573 eV and PdN4C10 to
+398.495 eV — 0.08 eV apart, 0.1 eV after the 0.1 eV rounding, against a
+resolution limit of 0.60 eV at σ = 0.58. The exact solver gives
+
+| | fitted |
+|---|---|
+| PdN4C10 | 0.0 % |
+| PdN4CZ | 62.8 % |
+| PdN4C10+1N | 37.2 % |
+| R² | 0.9842 |
+
+Unrounded positions give 0 / 60.1 / 39.9 — still nowhere near 44/14/42.
+
+**One correction to how I first described this.** The 0/62.8 split is *not* a
+numerical coin-flip: SSE is 1.7569e-2 for the support containing PdN4CZ against
+1.8889e-2 for the one containing PdN4C10, a 7.5 % gap, and `cond` of the two
+columns together is only 15.8, so the answer is determinate and stable across
+BLAS implementations.
+
+The honest statement is that the split is **determined but not meaningfully
+determined**. Scanning the relative position of the two peaks (unrounded, σ =
+0.58 eV), the assignment inverts **discontinuously at −0.078 eV** — exactly the
+pair separation — as soon as PdN4CZ drops below PdN4C10: at −0.076 eV the split
+is 0.0 / 58.2 and at −0.080 eV it is 58.2 / 0.0. In the other direction there is
+no jump; the fit simply opens its support to hold both peaks (18.1 / 44.7 by
++0.100 eV, 27.1 / 35.7 by +0.130 eV) and the two cross 50/50 at +0.148 eV.
+
+The near threshold, 0.078 eV, is **below the 0.10 eV ΔSCF MAE the paper quotes
+for this method**, so which of the two sites is credited with 63 % of the sample
+is decided inside the method's own error bar. It is not arbitrary — it is just
+not evidence.
+
+**What Phase 4 does.** It reports the fitted answer and warns, rather than
+inventing a split:
+
+> peaks PdN4C10 (398.50 eV) and PdN4CZ (398.60 eV) are 0.10 eV apart, well
+> inside the 0.60 eV resolution limit at sigma 0.58 eV (PDF section 3.1). Their
+> combined area is determined by the data but the split between them is not;
+> report them together.
+
+The threshold is 0.44 × FWHM, the paper's own ratio, expressed in σ so that it
+carries to any sample. The published two-site pair (0.6 eV apart) is flagged one
+tier down, as *close to* the limit — deliberately, since that fragility is the
+paper's own finding and the threshold should not be tuned until the headline
+case goes quiet.
+
+**Nothing published moves.** PdN4CZ has ΔG_f = +3.45 eV, fails the ΔG_f ≤ 0
+screen, and the paper itself says the three-site distribution "can be
+disregarded from further analysis". The `sites.include` override works and is
+tested; only its expected numbers change.
+
+**What I need from you.** Either (a) confirm that work plan section 6.2's
+44/14/42 row is replaced by the fitted 0 / 37.2 / 62.8 plus the degeneracy
+warning — my recommendation, and what the tests assert now — or (b) tell me you
+want cell 7's hand-set amplitudes reproduced as a documented "published
+illustration" mode, which I would rather not add.
+
+### J. PDF section 3.1 names the wrong corner for the 17 % / 83 % independent case
+
+The **value** reproduces; the **prose describing which peaks moved** does not.
+
+Section 3.1 says: "the pyridinic PdN4C10 and PdN4C10+1N peaks can be
+particularly challenging to resolve if moved independently; PdN4C10 by +0.1 eV
+and PdN4C10+1N by −0.1 eV … 17% and 83%". That sign pattern gives, depending on
+which way the metal-free reference peak is moved:
+
+| reference peak | PdN4C10 / PdN4C10+1N |
+|---|---|
+| −0.1 eV | 67.2 / 32.8 |
+| unmoved | 55.8 / 44.2 |
+| +0.1 eV | 37.4 / 62.6 |
+
+None of them is 17/83. The corner that *does* give it is
+**PdN4C10 −0.1, both PdN4C10+1N −0.1, reference +0.1**, which yields
+16.574 / 83.426 — and that is also what the baseline's own
+`xps_sensitivity_results.json` records as its "lower corner". So the paper
+reports the extreme of the full 2^n independent scan and then describes it with
+the wrong sign pattern.
+
+The paper's *point* is unaffected: the separation does fall from 0.6 to 0.4 eV
+under the pattern the text describes, and the decomposition really is close to
+non-identifiable under independent ±0.1 eV shifts. Phase 4 runs the full corner
+scan and asserts the 16.574/83.426 extreme, which meets work plan section 6.2's
+1 % tolerance on 17/83. Only the sentence in section 3.1 would need rewording if
+the text is ever revised.
+
+### K. The optional PDF Table 1 validation is not buildable, and Table 1 was fitted on a different abscissa from Table 4
+
+Work plan section 6.2 makes the Table 1 validation set conditional: *"Optional
+(Phase 4, **if the validation ΔSCF outputs under the `validation` symlink are
+complete**)"*. I checked. They are not, and separately the table turns out not
+to have been produced by the procedure the paper describes. Phase 4 therefore
+does **not** ship it, and this is the write-up rule 2 asks for.
+
+#### There are no ΔSCF outputs under the `validation` symlink
+
+`claude_revision/validation/` holds figures, two notebooks, `unified.py` and
+`cnr_xps_validation.xlsx` — analysed numbers, no calculations.
+`claude_revision/dtu_data/xps_validation/` has the five Table 1 systems in the
+expected tree, but every leaf is an **input**: 47 `hole_input.job`, 24
+`sp_input.job`, 20 `input.xyz`, and not one `.out`.
+
+The real outputs are in the original run trees, which `unified.py` still points
+at (`/home/energy/rogle/asm_orr_rxn/xps_xas/different_coordination_*` and
+`edge_pyrrole_stone_wales`). Three of the twenty core-hole runs Table 1 needs
+cannot be read from them:
+
+| system | cluster | what is on disk |
+|---|---|---|
+| graphene | 5 | `hole_output.out` is 19.5 MB and **truncated** — no `Bond Energy`, no `NORMAL TERMINATION`. The spreadsheet has no value for it either, so the published fit used four clusters, not five. |
+| N-doped pyridinic | 4 | the B3LYP `n/hole` directory is **gone**; only `n_pbe/hole` remains, a **PBE** run. Pairing it with the surviving B3LYP `n/valence_hole` gives 613.5 eV instead of 397.19 eV. The spreadsheet's `HOLE CORE = −1659.2369` eV is from the deleted B3LYP run. |
+| edge N-doped pyrrolic (Stone-Wales) | 3 | the run **failed** — *"Attempting to store the results of the failed calculation"*. The spreadsheet's entry for it is `400.09`, a hand-typed round number, not a computed one. |
+
+Everything else reproduces from the raw outputs to the spreadsheet's stored
+`BE Lischner` row exactly. So the gap is three specific files, not a parsing
+problem; restoring the pyridinic cluster-4 B3LYP output is the only one of the
+three that could be recovered rather than rerun.
+
+#### Table 1 regresses on Σ Z; Table 4 regresses on the atom count
+
+This is the part that matters beyond the missing files, because it is a
+statement about the method rather than about the archive.
+
+PDF section 2.2 defines the extrapolation of Eqs. 6–7 unambiguously:
+
+> Ecluster(N) = EXPS + m/√N … **where N is the number of atoms.**
+
+Notebook cell 5 — the Pd path, which produced Table 4 and is what this package
+ports — does exactly that: `len(read(input.xyz))**(-1/2)`.
+
+`validation/unified.py` — the path that produced Table 1 — does not. It fits
+
+```python
+atoms.append(round(read(file).get_atomic_numbers().sum()**(-1/2), 4))
+```
+
+i.e. **Σ Z**, the electron count, read from `pristine.xyz`. Fitting the
+baseline's own stored per-cluster binding energies both ways:
+
+| Table 1 row | published | Σ Z fit | atom-count fit |
+|---|---|---|---|
+| graphene C 1s | 284.7 | 284.726 | **284.866** |
+| N-doped graphitic N 1s | 400.7 | 400.727 | 400.713 |
+| N-doped graphitic C 1s | 285.8 | 285.780 | 285.791 |
+| N-doped pyridinic N 1s | 397.9 | 397.897 | **397.994** |
+| edge N-doped pyrrolic N 1s | 400.1 | 400.112 | 400.114 |
+
+Σ Z reproduces all five inside the 0.05 eV tolerance (worst 0.027). The atom
+count — the paper's own definition — misses graphene by 0.166 eV and pyridinic
+by 0.094 eV. Both regressors are defensible physically (Σ Z is dominated by the
+C/N framework and so tracks the flake area, while the hydrogen terminators that
+inflate the atom count sit on the perimeter), but only one of them is what
+section 2.2 says.
+
+**Table 4 is unaffected, and that is exactly the difficulty.** Every Pd cluster
+series contains the same Pd atom and the same terminator fraction, so the two
+abscissae are near-proportional there and the intercepts agree to 0.0006–0.003
+eV — inside the 0.01 eV tolerance on all four environments. **No acceptance
+number in section 6.2 can distinguish them.** The package follows the paper's
+stated definition, and Phase 4 now pins it directly rather than through an
+intercept that cannot see the difference:
+`test_the_regressor_variable_is_the_atom_count_not_the_electron_count`.
+
+#### What I need from you
+
+Nothing is blocked; Phase 5 does not touch the validation set. When you want it:
+
+1. **The three files.** Say whether the pyridinic cluster-4 B3LYP core-hole
+   output can be restored, and whether graphene cluster 5 and Stone-Wales
+   cluster 3 are worth rerunning. With four clean clusters per system and the
+   Stone-Wales first point dropped (`config=1` in `unified.py`), the set is
+   otherwise complete.
+2. **The abscissa.** If Table 1 is ever regenerated it should be refitted on the
+   atom count, which moves graphene to 284.9 and pyridinic to 398.0 and takes
+   the VBM MAE from 0.107 to 0.154 eV (0.10 is the rounded column) — still
+   comfortably the paper's
+   qualitative claim, but not the printed numbers. The alternative is to correct
+   section 2.2 to say Σ Z and refit Table 4 to match, which moves the four Pd
+   binding energies by at most 0.003 eV and changes no conclusion. I would take
+   the first: the text is right and one script drifted.
+
+Until you rule, the package implements the paper's definition and ships no
+Table 1 numbers.
+
+---
+
 ## Data gaps found in Phase 1 (not blocking, but the report must say so)
 
 ### D. Three sites were never run with implicit solvent
@@ -175,6 +448,28 @@ optional column). The energy, which is all Table 3 needs, is unaffected.
 
 ## A change to the work plan that QA recommends, for you or QA to make
 
+### From Phase 4 QA: the 51–67 % row is a one-at-a-time envelope, not a combined one
+
+Section 6.2 labels that row "Combined ±0.1 eV × ±10 % σ envelope → PdN4C10
+51–67 %", and the QA skill's trap table repeats the wording. It cannot be read
+that way: the combined grid actually spans **46.96–66.35 %**, so the *next* row
+of the same table — "worst combined case (+0.1 eV, −10 % σ) → 47 %" — would sit
+inside its own envelope.
+
+The PDF supports the one-at-a-time reading. Section 3.1 applies the Table S3
+perturbations singly ("realistic perturbations in the binding energy of all
+peaks … and the assigned peak width"), reports "spans from 67% to 51% and
+49%–33%", and only then introduces the combined case separately as the worst
+case. The 67 % bound is the +10 % width row and the 51 % bound is the +0.1 eV
+coherent row, exactly as the paper says ("the largest divergence … is observed
+by perturbing the peak width by +10%").
+
+Phase 4 therefore keeps the three ranges apart in `SensitivityResult`:
+`envelope` (one-at-a-time, the published range), `combined_extremes` and
+`independent_extremes`. Suggested wording for section 6.2 and for the skill's
+trap table: **"one-at-a-time envelope (coherent ±0.1 eV or ±10 % σ, each
+alone)"**. No number changes.
+
 Not mine to apply: the builder does not edit the QA checklist or the work plan.
 
 Raised in the Phase 1 round-2 review. The gas reference rows now carry `zpe_ev`
@@ -189,6 +484,23 @@ QA suggests one extra line in the **Phase 6 QA gate** of work plan section 7:
 > `thermal.free_energy` must never assemble G for a `_ref` gas row from
 > `zpe_ev` / `cp_ev` directly; a row with `geometry` set goes through
 > `IdealGasThermo` or raises.
+
+### From Phase 4 QA: one extra line for the Phase 7 QA gate
+
+Phase 4 shipped a call to `np.trapezoid`, which exists only from numpy 2.0 while
+`pyproject.toml` declares `numpy>=1.24`. Every test passed, because the
+development environment happens to have numpy 2.2 — the fit would simply have
+died on any permitted install. It was caught by QA reading the diff, which is
+not a control that scales.
+
+`tests/test_hygiene.py::test_no_numpy_2_only_functions` now greps `src/` for the
+numpy 2.0 array-API names, but a static blacklist is a stopgap: it only catches
+the names someone thought to list. QA suggests one extra line in the **Phase 7
+QA gate** of work plan section 7:
+
+> a CI matrix job installs at the declared dependency floor
+> (`numpy==1.24.*`, `scipy==1.10.*`) and runs the suite; the static
+> `NUMPY_2_ONLY` grep in `tests/test_hygiene.py` is a stopgap for it.
 
 ---
 

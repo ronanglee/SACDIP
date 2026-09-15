@@ -118,6 +118,49 @@ def test_matplotlib_only_in_plotting_and_report():
     assert not offenders, offenders
 
 
+#: numpy functions that only exist from numpy 2.0.  ``pyproject.toml`` supports
+#: numpy 1.24 upwards, so using one of these makes the package unimportable --
+#: or, worse, importable and broken at the first call -- on a permitted install.
+#: ``np.trapezoid`` got into the XPS fit target this way and was caught only by
+#: a QA review, because the development environment happened to have numpy 2.
+#: The list is the numpy 2.0 array-API aliases people reach for by habit, not
+#: just the one that actually bit; each is a one-line entry and any of them
+#: would fail the same way.
+_NUMPY_2_NAMES = (
+    "trapezoid",
+    "concat",
+    "pow",
+    "permute_dims",
+    "vecdot",
+    "bitwise_count",
+    "unique_values",
+    "unique_counts",
+    "unique_inverse",
+    "astype",
+    "matvec",
+    "vecmat",
+)
+
+NUMPY_2_ONLY = tuple(
+    r"\b(?:np|numpy)\." + name + r"\b" for name in _NUMPY_2_NAMES
+)
+
+
+def test_no_numpy_2_only_functions():
+    """Every numpy call must work on the oldest numpy ``pyproject.toml`` allows.
+
+    Use ``scipy.integrate.trapezoid``, which is spelled the same on numpy 1 and
+    2 and whose package is already a hard dependency.
+    """
+    offenders = []
+    for path in _source_files():
+        for i, line in enumerate(_read(path).splitlines(), 1):
+            for pattern in NUMPY_2_ONLY:
+                if re.search(pattern, line):
+                    offenders.append(f"{path.relative_to(REPO)}:{i}: {line.strip()}")
+    assert not offenders, offenders
+
+
 def test_no_latex_text_rendering():
     offenders = [
         str(p.relative_to(REPO)) for p in _source_files() if "text.usetex" in _read(p)
