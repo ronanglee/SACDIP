@@ -150,6 +150,49 @@ reference from elsewhere and to state that in the report. A `h2o2_on_pd` run
 exists for every site, which the work plan did not anticipate and which the 2e-
 leg can use directly rather than through the CHE.
 
+#### A candidate H2O run, found 15 Sep 2026 -- **needs your ruling**
+
+Not in `normal_algo_Pd`, but one directory up the ORR tree.
+`kinetics/orr/pt_mnc/H2O/`, `fe_mnc/H2O/` and `ni_mnc/H2O/` are three **copies of
+a single calculation**: identical INCARs, identical energies to the last digit,
+identical `vib.txt`.
+
+| | value |
+|---|---|
+| settings | `GGA = bf`, `ENCUT = 600`, `LUSE_VDW`, `PREC = Accurate`, `ISPIN = 2`, `ISMEAR = -1`, `SIGMA = 0.1` |
+| k-points | 1x1x1 Gamma -- correct for an isolated molecule |
+| solvation | none (`LSOL` absent) -- correct for a **gas-phase** reference |
+| `OUTCAR` | -12.839671 eV |
+| `OUTCAR.R` | -12.840720 eV |
+| vibrations | `vib.txt`, three real modes (201.0, 465.9, 480.4 meV), ZPE 0.574 eV |
+
+Two things make this the right run rather than merely an available one.
+
+1. **It is the run the baseline used.** -12.839671 eV is exactly the
+   `molecule/H2O/OUTCAR` energy this item already records as the source of
+   `grep_values.py`'s `dg_h2o = -12.759`. So adopting it does not import a
+   second, unrelated set of DFT settings -- it adopts the one the group's own
+   ORR numbers were built on, while still *recomputing* G through
+   `thermal.free_energy` at the saturation pressure rather than importing the
+   1 bar literal, exactly as the ruling above requires.
+2. **The database's gas references already come from this tree.** The sibling
+   `kinetics/orr/pt_mnc/H2/OUTCAR.R` is **-7.178226 eV**, and `performance.db`'s
+   H2 `_ref` row carries `energy_ev = -7.178` -- agreement to 0.2 meV, which is
+   not a coincidence at this precision. That also explains the `dg_h2 = -7.124`
+   puzzle recorded above: the **database** took H2 from this tree, and the
+   **baseline** did not. Taking H2O from the same place puts the two references
+   on one footing.
+
+The functional and cut-off match the `normal_algo_Pd` adsorbates; what differs
+is `LSOL` and the mesh, and both differences are what a gas-phase reference
+should have. Following the H2 row's convention, the energy to use is
+**`OUTCAR.R` = -12.840720 eV**.
+
+**What is needed from you:** confirmation that Phase 6 may write the H2O `_ref`
+row from `kinetics/orr/pt_mnc/H2O/OUTCAR.R`, or the run you would rather it
+used. Nothing has been written to `performance.db`; this is a survey result, not
+a decision taken.
+
 Phases 1-5 are unaffected: identification and stability need none of this.
 
 ---
