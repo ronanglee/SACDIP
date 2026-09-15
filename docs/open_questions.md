@@ -8,12 +8,11 @@ Nothing is blocking a phase right now. **C** still needs a decision from you
 before Phase 6 runs (which H2O convention the computational hydrogen electrode
 should use), but Phases 2-5 do not touch it.
 
-**Phase 4 raised four new items, H, I, J and K** — published values or
-descriptions that do not reproduce, none of which changes a conclusion. **I**
-and **K** want a decision from you, though nothing waits on either. **K** also
-records why the optional PDF Table 1 validation set is not shipped: three of
-its core-hole outputs are missing, failed or were rerun with a different
-functional.
+**Phase 4's four items, H, I, J and K, are closed by your ruling of
+15 Sep 2026** ("go with your recommendations"). Each is kept below with what was
+changed; work plan section 6.2 and the QA skill's trap table now carry the
+corrected rows, as do the two work-plan changes Phase 4 QA asked for. Nothing in
+`src/` moved — the package was already on the right side of each.
 
 **A is closed.** The graphene reference is in `performance.db` and all nine
 Table 3 formation energies reproduce; see "Resolved" below.
@@ -122,7 +121,14 @@ must surface the discrepancy; that is still to do.
 
 ---
 
-## Published values that do not reproduce — found in Phase 4
+## Published values that do not reproduce — found in Phase 4, **ruled 15 Sep 2026**
+
+**Status: all four closed.** You ruled "go with your recommendations", so each
+item's recommendation is now the project's position and work plan section 6.2 has
+been edited to match — `ruling H`, `ruling I` and the withdrawn Table 1 note are
+marked in the acceptance table itself. J needed no work-plan change: the value
+was always asserted correctly and only the PDF's prose is wrong. The "What I need
+from you" paragraphs are left as the record of what was asked and answered.
 
 H and J are transcription errors in the paper; I is a published number that was
 never produced by a fit; K is a published table fitted on a different abscissa
@@ -446,7 +452,13 @@ optional column). The energy, which is all Table 3 needs, is unaffected.
 
 ---
 
-## A change to the work plan that QA recommends, for you or QA to make
+## Work plan changes QA recommended — **applied 15 Sep 2026** under your ruling
+
+All three were recorded here as "not mine to apply: the builder does not edit the
+QA checklist or the work plan". Your 15 Sep ruling authorised them. All three are
+now in the work plan, both copies byte-identical again, and the QA skill's trap
+table was corrected in the same pass — the envelope wording, the Δ_exp cell, and
+a new line on the extrapolation abscissa from item K.
 
 ### From Phase 4 QA: the 51–67 % row is a one-at-a-time envelope, not a combined one
 
@@ -470,7 +482,12 @@ Phase 4 therefore keeps the three ranges apart in `SensitivityResult`:
 trap table: **"one-at-a-time envelope (coherent ±0.1 eV or ±10 % σ, each
 alone)"**. No number changes.
 
-Not mine to apply: the builder does not edit the QA checklist or the work plan.
+**Applied.** Section 6.2's row now reads "**One-at-a-time** envelope (coherent
+±0.1 eV **or** ±10 % σ, each alone)", with a note below the table giving the
+46.96–66.35 % combined span as the reason it cannot be the combined grid. The
+skill's trap table carries the same correction.
+
+### From Phase 4 QA: one extra line for the Phase 6 QA gate
 
 Raised in the Phase 1 round-2 review. The gas reference rows now carry `zpe_ev`
 and `cp_ev` but deliberately **no** `ts_ev` and no `dg_corr_ev` (see the
@@ -484,6 +501,9 @@ QA suggests one extra line in the **Phase 6 QA gate** of work plan section 7:
 > `thermal.free_energy` must never assemble G for a `_ref` gas row from
 > `zpe_ev` / `cp_ev` directly; a row with `geometry` set goes through
 > `IdealGasThermo` or raises.
+
+**Applied** to the Phase 6 QA gate, with the three per-gas error magnitudes
+spelled out in the gate line itself so it says what getting it wrong costs.
 
 ### From Phase 4 QA: one extra line for the Phase 7 QA gate
 
@@ -501,6 +521,8 @@ QA gate** of work plan section 7:
 > a CI matrix job installs at the declared dependency floor
 > (`numpy==1.24.*`, `scipy==1.10.*`) and runs the suite; the static
 > `NUMPY_2_ONLY` grep in `tests/test_hygiene.py` is a stopgap for it.
+
+**Applied** to the Phase 7 QA gate.
 
 ---
 

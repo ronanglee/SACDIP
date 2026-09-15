@@ -74,7 +74,7 @@ Steps [A]–[E] are the "identification" part. The paper takes it "up to the com
 | §2.1.1 | G(gas, T) | E_DFT + ZPE + [H(T)−H(0)] − T·S(T) | vibrational entropy and ZPE from experimental gas-phase heat-capacity data (NIST, ref. 29); tables in `thermo_data.py`; linear interpolation; T in K |
 | Eq. 4 | E_B^VBM | E_{N−1}^{ch} − E_{N−1}^{gs} | "hole" bond energy − "valence_hole" bond energy, per cluster. **Primary scheme** (PDF §2.2: used exclusively, MAE 0.10 eV) |
 | Eq. 5 | E_B^εmax | E_{N−1}^{ch} − E_N^{gs} − ε_max | secondary scheme (MAE 0.16 eV); ε_max = mean of spin-α/β HOMO from the "sp" run; compute and store, do not fit with it |
-| Eq. 6–7 | Extrapolation | E_cluster(N) = E_XPS + m/√N; E_XPS = lim_{N→∞} | `np.polyfit(N**-0.5, E_B, 1)`; intercept is E_XPS |
+| Eq. 6–7 | Extrapolation | E_cluster(N) = E_XPS + m/√N; E_XPS = lim_{N→∞} | `np.polyfit(N**-0.5, E_B, 1)`; intercept is E_XPS. **N is the number of atoms** (§2.2's own words), not Σ Z — the baseline's `validation/unified.py` uses Σ Z and that is how Table 1 was produced; see §6.2's Table 1 note (ruling K) |
 | Eq. 8 | E_B^gas | E_{N−1}^{ch} − E_N^{gs} | reference only (small-molecule validation); not used in the pipeline |
 | Eq. 9 | Distribution | G_calc(x) = Σ_i A_i exp[−(x−μ_i)²/(2σ_i²)] ≈ G_exp(x) | μ_i = extrapolated E_B; σ "can be treated as a fitted parameter, or taken directly from the experimental spectrum" — Pd case: σ = 0.58 eV from the FWHM of the Shirley-corrected experimental Pd–N peak; amplitudes ≥ 0, Σ = 1; experimental peak area-normalised; peak areas taken as ratios → distribution |
 | Eq. 10 | Boltzmann | P(i) = exp(−ΔG_f(i)/k_BT) / Σ_j exp(−ΔG_f(j)/k_BT) | T = synthesis temperature; a "thermodynamic check" supporting the XPS distribution, not a replacement for it |
@@ -420,19 +420,19 @@ output:
 | E_B^VBM PdN4C10 (N 1s) | 398.495 eV (PDF: 398.5) | 0.01 | Table 4, Fig. S10a |
 | E_B^VBM PdN4C10+1N (two pyridinic env.) | 399.082, 399.272 eV (PDF: 399.1, 399.3) | 0.01 | Table 4, Fig. S10b,c |
 | E_B^VBM PdN4C10+1N (graphitic env.) | 401.575 eV (PDF: 401.6; Δ_graph = −0.8 vs 400.8) | 0.01 | Table 4, Fig. S10d |
-| Δ_exp^pyrid (C10, +1N a, +1N b, ref) | −0.3, −0.9, −1.1, +0.6 eV | 0.05 | Table 4 |
+| Δ_exp^pyrid (C10, +1N a, +1N b, ref) | −0.3, −0.9, −1.1, **+0.3** eV | 0.05 | Table 4, ref. cell corrected (ruling H) |
 | Fitted amplitudes (C10, +1N a, +1N b, ref) | 33.3 / 1.3 / 21.6 / 43.7 % (PDF: 33 / 1 / 22 / 44) | 0.5 % | Table 4 |
 | Final distribution | PdN4C10 59.3 %, PdN4C10+1N 40.7 % (PDF: 59 / 41) | 0.5 % | §3.1 |
 | Fit R² | 0.9830 | 1e-3 | Fig. 3 |
 | σ | 0.58 eV (FWHM 1.37 eV) | exact input | §3.1 |
 | Coherent −0.1 / +0.1 eV shift → PdN4C10 | 60.0 % / 51.4 % | 0.5 % | Table S3 (reproduction) |
-| Combined ±0.1 eV × ±10 % σ envelope → PdN4C10 | 51–67 % (PdN4C10+1N 33–49 %) | 1 % on each bound | Abstract, §3.1, Conclusion |
+| **One-at-a-time** envelope (coherent ±0.1 eV **or** ±10 % σ, each alone) → PdN4C10 | 51–67 % (PdN4C10+1N 33–49 %) | 1 % on each bound | Abstract, §3.1, Conclusion |
 | Worst combined case (+0.1 eV, −10 % σ) | PdN4C10 47 %, PdN4C10+1N 53 % | 1 % | §3.1 |
 | Independent shift (C10 +0.1 eV, +1N −0.1 eV) | PdN4C10 17 %, PdN4C10+1N 83 % | 1 % | §3.1 |
 | Voigt, total FWHM fixed 1.37 eV → distribution | 62 / 38 % | 1 % | §3.1, Fig. S11 |
 | Boltzmann (900 °C, two sites) | 58.1 / 41.9 % (PDF: 58 / 42) | 0.5 % | §3.1 |
 | Boltzmann with μ_N perturbed by 5 % | PdN4C10 → ≈100 % | report only | §3.1 |
-| Override `sites.include: [PdN4CZ]` → three-site distribution | PdN4C10 44 %, PdN4C10+1N 14 %, PdN4CZ 42 % | 1 % | §3.1 |
+| Override `sites.include: [PdN4CZ]` → three-site distribution | PdN4C10 **0.0 %**, PdN4C10+1N **37.2 %**, PdN4CZ **62.8 %**, plus a resolution warning on the PdN4C10/PdN4CZ pair | 1 % | fitted; **not** §3.1's 44/14/42 (ruling I) |
 
 **R-factor targets are the baseline notebook's, not the PDF's** (Ronan's ruling on
 open question B, 2026-09-14). Seven of the nine PDF Table 3 R-factors do not
@@ -451,7 +451,73 @@ package's own FDMNES reader keeps the first data point that the notebook's
 top two sites is only 5.4 %, so the ordering row, not the value row, is what
 pins them.
 
-Optional (Phase 4, if the validation ΔSCF outputs under the `validation` symlink are complete): PDF Table 1 — graphene C 1s 284.7, N-doped graphitic N 1s 400.7 and C 1s 285.8, N-doped pyridinic N 1s 397.9, edge N-doped pyrrolic N 1s 400.1 eV (VBM), tolerance 0.05 eV; MAE 0.10 eV.
+**Four Phase 4 rows were corrected on Ronan's ruling, 2026-09-15** (open
+questions H, I, J, K in `docs/open_questions.md`; the package was already right
+in every case and no tolerance was loosened):
+
+- **H — the Δ_exp row.** Table 4's `Δexp.pyrid.` column is `E_exp − E_calc`
+  against the 398.2 eV anchor, and holds for its first three rows. Its fourth
+  prints **+0.6** for the metal-free reference at 397.9 eV, where the data give
+  398.2 − 397.9 = **+0.3** — exactly twice, a transcription slip. The fit uses
+  the peak's position, never its printed Δ_exp, so nothing downstream moves.
+- **I — the three-site override.** §3.1's 44/14/42 comes from notebook cell 7,
+  which §3 already marks "(drop) — superseded by cells 9/10": it uses σ = **0.7**
+  eV rather than the published 0.58, types its amplitudes in by hand
+  (`[0.70, 0.12, 0.11, 0.68, 1.2]`) and scales each Gaussian by ½, so its weights
+  are not peak-area fractions. No least-squares fit reaches it. PdN4CZ
+  extrapolates to 398.573 eV against PdN4C10's 398.495 — 0.1 eV apart after
+  rounding, against a 0.60 eV resolution limit at σ = 0.58 — so the data fix the
+  pair's *combined* area (62.8 %) and not its split. v1 reports the fit and warns
+  on the unresolvable pair rather than inventing a split. Nothing published
+  moves: PdN4CZ has ΔG_f = +3.45 eV, fails the screen, and §3.1 itself says the
+  three-site distribution "can be disregarded".
+- **J — the 17/83 corner.** The value reproduces; §3.1's description of *which*
+  peaks moved does not. The text says "PdN4C10 by +0.1 eV and PdN4C10+1N by
+  −0.1 eV", which gives 67/33, 56/44 or 37/63 depending on the reference peak.
+  The corner that gives 16.574/83.426 is PdN4C10 −0.1, both PdN4C10+1N −0.1,
+  reference +0.1 — which is also what the baseline's own
+  `xps_sensitivity_results.json` records as its lower corner. v1 runs the full
+  2^n corner scan and asserts that extreme, inside the 1 % tolerance on 17/83.
+  Only the sentence in §3.1 would need rewording.
+- **K — the abscissa and the withdrawn Table 1 set.** See the note below the
+  table.
+
+**The 51–67 % row is a one-at-a-time envelope**, as relabelled above. It cannot
+be the combined grid: that spans 46.96–66.35 %, which would swallow the next
+row's 47 % worst case. §3.1 applies the Table S3 perturbations singly, reports
+"spans from 67% to 51% and 49%–33%", and only then introduces the combined case
+separately; the 67 % bound is the +10 % width row and the 51 % bound the +0.1 eV
+coherent row, exactly as the paper says. No number changes.
+
+**The optional PDF Table 1 validation set is withdrawn** (Ronan's ruling on open
+question K, 2026-09-15). Its condition — "if the validation ΔSCF outputs under
+the `validation` symlink are complete" — is not met, and the table was not
+produced by the procedure §2.2 describes. Do not implement it, and do not
+re-open it without new data.
+
+*Why the data is not there.* There are no ΔSCF outputs under the `validation`
+symlink at all: `dtu_data/xps_validation/` holds 47 `hole_input.job`, 24
+`sp_input.job` and 20 `input.xyz`, and zero `.out`. In the original run trees
+(`xps_xas/different_coordination_*`, `edge_pyrrole_stone_wales`) three of the
+twenty core-hole runs cannot be read — graphene cluster 5 is truncated, the
+N-doped-pyridinic cluster-4 B3LYP core hole has been deleted and only a **PBE**
+rerun survives, and Stone-Wales cluster 3 failed.
+
+*Why the numbers would not have matched anyway.* Table 1 was fitted on **Σ Z**
+(`validation/unified.py`: `read(pristine.xyz).get_atomic_numbers().sum()**(-1/2)`),
+while §2.2 defines Eqs. 6–7 as "where N is the **number of atoms**" and notebook
+cell 5 — the Pd path that produced Table 4 and that this package ports — uses the
+atom count. Σ Z reproduces all five Table 1 rows inside 0.05 eV (MAE vs
+experiment 0.107, the published 0.10); the atom count misses graphene by 0.166 eV
+and pyridinic by 0.094 eV (MAE 0.154). **The package follows §2.2**: the text is
+right and one script drifted. If Table 1 is ever regenerated it should be
+refitted on the atom count.
+
+*The trap this leaves.* On the Pd clusters the two abscissae agree to
+0.0006–0.003 eV — inside the 0.01 eV tolerance on all four E_B^VBM rows — so **no
+number in this section can tell them apart**, and neither can a test that pins
+only the exponent. `test_the_regressor_variable_is_the_atom_count_not_the_electron_count`
+pins the variable itself, against the `atoms` objects in the db.
 
 If a published value cannot be reproduced to tolerance from the baseline data, stop and write it up for Ronan (Section 9, rule 2). Do not loosen the tolerance.
 
@@ -501,11 +567,11 @@ Each phase: implement → write tests → run `pytest -q` → request QA (`sacdi
 - `performance/volcano.py`: **one figure** with both limiting-potential envelopes vs the descriptor, each identified site as a point, the ensemble as a weighted point (w from Phase 4), and a selectivity annotation: 2e⁻-favoured where U_L(2e⁻) > U_L(4e⁻).
 - `performance/stability.py`: ΔG_f exactly as Phase 2 but with `solvation: implicit` energies; report both vacuum and implicit.
 - Tests: hand-computed U_L values at 25 °C; running the same input at 60 °C changes ΔG(OOH*) by the hand-computed harmonic/ideal-gas difference and nothing else; a row without `vib_energies_ev` triggers the temperature-mismatch warning when the input temperature ≠ `corr_temperature_k`; a site with missing O/OH rows degrades gracefully to 2e⁻-only with a warning.
-- **QA gate:** CHE sign conventions; U_L formulas; ensemble weights sum to 1; every performance free energy is evaluated at `experiment_temperature_c` (grep for `298` in `src/` must hit only `constants.py`); synthesis and experiment temperatures are never swapped (synthesis T → Eq. 3, gas G(T) for μ_N/μ_H, Eq. 10; experiment T → all Phase 6 free energies); stability uses solvated energies for *all* terms of ΔG_f including graphene reference (or documents why not).
+- **QA gate:** CHE sign conventions; U_L formulas; ensemble weights sum to 1; every performance free energy is evaluated at `experiment_temperature_c` (grep for `298` in `src/` must hit only `constants.py`); synthesis and experiment temperatures are never swapped (synthesis T → Eq. 3, gas G(T) for μ_N/μ_H, Eq. 10; experiment T → all Phase 6 free energies); stability uses solvated energies for *all* terms of ΔG_f including graphene reference (or documents why not); `thermal.free_energy` must never assemble G for a `_ref` gas row from `zpe_ev` / `cp_ev` directly — a row with `geometry` set goes through `IdealGasThermo` or raises, because the gas rows deliberately carry no `ts_ev` and forgetting the entropy term costs +0.404 eV for H₂, +0.592 for N₂ and +0.596 for NH₃ at 298.15 K.
 
 ### Phase 7 — Packaging and release candidate (½ day)
 - `python -m build`, `twine check`, test install of the wheel in a fresh venv, run the acceptance test from the installed package (dbs via `examples/`). Tag `v0.1.0rc1`. Do **not** upload to PyPI — Ronan does that.
-- **QA gate:** wheel contains no test data > 5 MB, no dbs with private paths in `source_path` (strip to relative), LICENSE present, README example runs.
+- **QA gate:** wheel contains no test data > 5 MB, no dbs with private paths in `source_path` (strip to relative), LICENSE present, README example runs; a CI matrix job installs at the declared dependency floor (`numpy==1.24.*`, `scipy==1.10.*`) and runs the suite — the static `NUMPY_2_ONLY` grep in `tests/test_hygiene.py` is a stopgap for it, and only catches the names someone thought to list.
 
 Estimated total: 6–8 working days of agent time, excluding waits on Ronan for ORR OUTCARs and the licence choice.
 

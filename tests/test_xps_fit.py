@@ -268,9 +268,10 @@ def test_graphitic_delta_exp_matches_table_4(peaks):
 def test_metal_free_reference_delta_exp_is_plus_0_3_not_table_4s_plus_0_6():
     """PDF Table 4's last row prints +0.6 eV; the data give +0.3 eV.
 
-    Work plan section 6.2 copies Table 4's ``+0.6``.  It does not reproduce, and
-    section 9 rule 2's exemption applies: the expected number is wrong, not the
-    code.
+    Work plan section 6.2 used to copy Table 4's ``+0.6``.  It does not
+    reproduce, section 9 rule 2's exemption applied -- the expected number was
+    wrong, not the code -- and Ronan's ruling of 15 Sep 2026 corrected the row to
+    ``+0.3`` (open question H).
 
     ``Delta_exp = E_exp - E_calc`` with the pyridinic anchor at 398.2 eV holds
     for the other three rows of the table (-0.3, -0.9, -1.1 all check out
@@ -559,10 +560,12 @@ def test_three_site_override_does_not_reproduce_the_published_44_14_42(
 ):
     """``sites.include: [PdN4CZ]`` -- the published 44/14/42 is not a fit.
 
-    Work plan section 6.2 expects PdN4C10 44 %, PdN4C10+1N 14 %, PdN4CZ 42 %.
-    No least-squares solver reaches it, and section 9 rule 2's exemption
-    applies: it can be shown from the baseline that the expected number was not
-    a fitted result.
+    Work plan section 6.2 used to expect PdN4C10 44 %, PdN4C10+1N 14 %, PdN4CZ
+    42 %.  No least-squares solver reaches it, section 9 rule 2's exemption
+    applied -- it can be shown from the baseline that the expected number was
+    never a fitted result -- and Ronan's ruling of 15 Sep 2026 replaced the row
+    with the fitted 0.0 / 37.2 / 62.8 plus the resolution warning this test
+    asserts (open question I).
 
     The published triple comes from notebook **cell 7**, whose amplitudes are
     hand-set: ``amplitudes = [0.70, 0.12, 0.11, 0.68, 1.2]`` over the cell's row

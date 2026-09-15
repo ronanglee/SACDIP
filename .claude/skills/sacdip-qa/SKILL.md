@@ -32,18 +32,18 @@ Arguments: `$ARGUMENTS` = the phase tag (`P0` … `P7`) and optionally a path to
 |---|---|
 | E_B^VBM sign | `E_hole − E_valence_hole` (both N−1 electron systems, charge +1). Result ≈ 398–402 eV for N 1s. |
 | E_B^εmax | `E_hole − E_sp + (homo_α + homo_β)/2`; sp run is neutral; homo values are negative eV. |
-| Extrapolation abscissa | `natoms ** (-0.5)`. Not `natoms ** -1`. Intercept from `np.polyfit(x, y, 1)[1]`. |
+| Extrapolation abscissa | `natoms ** (-0.5)`. Not `natoms ** -1`, and **not** `sum(atomic_numbers) ** (-0.5)` — §2.2 says "where N is the number of atoms". The baseline's `validation/unified.py` uses Σ Z, which is how PDF Table 1 was produced; on the Pd clusters the two agree to 0.003 eV, so no §6.2 number catches a switch. Intercept from `np.polyfit(x, y, 1)[1]`. |
 | μ_N | `n*(G_NH3 − 1.5*G_H2) + 0.5*(1−n)*G_N2` (published Eq. 3; the N₂ term is required). |
 | Gas G(T) | T converted °C → K **once**. NIST H_diff in kJ/mol → eV via /96.485; S in J/(mol K) → eV/K via 1.036427e-5. |
 | ΔG_f carbon term | `(e − c)·μ_C` where e = graphene C count, c = site C count; μ_C = E_graphene / N_C. Sign errors flip stability ordering. |
 | Boltzmann | subtract min ΔG_f before `exp`. T is synthesis T in K. |
 | R-factor | both spectra min-max normalised; calc interpolated onto exp grid (cubic); denominator Σ μ_exp². Energy shift applied to calc before interpolation. |
 | Screening | keep site ⇔ ΔG_f ≤ 0 (published PDF §2.1.1, Table 3 caption). The R-factor is computed and reported for every site but must never remove one; any R-factor-based filtering in `src/` is a blocking defect unless it is the explicit user override `screening.sites`. |
-| Sensitivity envelope | combined ±0.1 eV × ±10 % σ grid gives PdN₄C₁₀ 51–67 %; worst case (+0.1 eV, −10 % σ) 47 %; independent (+0.1 on C10, −0.1 on +1N) 17 %. |
+| Sensitivity envelope | the 51–67 % range is **one-at-a-time** (coherent ±0.1 eV *or* ±10 % σ, each alone), not the combined grid — the combined grid spans 46.96–66.35 % and would swallow the worst case. Worst **combined** case (+0.1 eV, −10 % σ) 47 %; the independent extreme is 16.574/83.426, reached at PdN4C10 −0.1, both +1N −0.1, reference +0.1, not the sign pattern §3.1's prose names. |
 | XPS fit target | experimental y area-normalised with `np.trapz`; x ascending, no duplicates. |
 | Peak positions | absolute E_B; if `round_positions_to_ev` set, round Δ = ref − E_B to that grid then rebuild ref − Δ (paper behaviour). |
 | Fit weights | non-negative, sum to 1, exact active-set solver by default; result independent of initial guess. |
-| Reference peak | included in the fit, removed afterwards, remaining weights renormalised. |
+| Reference peak | included in the fit, removed afterwards, remaining weights renormalised. Its Δ_exp is **+0.3** eV (398.2 − 397.9); Table 4 prints +0.6, a transcription slip. |
 | Per-structure summing | weights grouped by `site_id`, not by label string. |
 | Graphitic environments | excluded from the pyridinic fit (their `env_type` ≠ `fit_peak`). |
 | CHE (Phase 6) | ΔG(OOH*) = G(OOH*) − G(clean) − 2 G(H2O) + 1.5 G(H2); ΔG(O*) uses 1 H2O, 1 H2; ΔG(OH*) uses 1 H2O, 0.5 H2. Every G evaluated by `performance/thermal.free_energy(row, T_k)` at T_k = `experiment_temperature_c` + 273.15; gas refs from `_ref` rows. |

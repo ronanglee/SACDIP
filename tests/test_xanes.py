@@ -553,10 +553,14 @@ def test_include_is_additive_not_restrictive(formation_energies, results):
     """Work plan section 6.2: ``sites.include: [PdN4CZ]`` -> a THREE-site result.
 
     The published sensitivity case names one site and expects the two sites
-    that pass on their own to still be there (PdN4C10 44 %, PdN4C10+1N 14 %,
-    PdN4CZ 42 %).  Reading the key as "consider only these" would give a
-    one-site distribution and quietly discard the published result, so the
-    argument is named ``force_pass`` and adds to the passing set.
+    that pass on their own to still be there.  Reading the key as "consider only
+    these" would give a one-site distribution and quietly discard that case, so
+    the argument is named ``force_pass`` and adds to the passing set.
+
+    What the three-site distribution then *is* belongs to Phase 4, not here:
+    section 6.2's 44/14/42 was never a fit and the row now carries the fitted
+    0.0 / 37.2 / 62.8 (open question I).  This test is only about the arity of
+    the passing set.
     """
     result = screen.screen(
         formation_energies,
