@@ -46,9 +46,10 @@ Arguments: `$ARGUMENTS` = the phase tag (`P0` … `P7`) and optionally a path to
 | Reference peak | included in the fit, removed afterwards, remaining weights renormalised. Its Δ_exp is **+0.3** eV (398.2 − 397.9); Table 4 prints +0.6, a transcription slip. |
 | Per-structure summing | weights grouped by `site_id`, not by label string. |
 | Graphitic environments | excluded from the pyridinic fit (their `env_type` ≠ `fit_peak`). |
-| CHE (Phase 6) | ΔG(OOH*) = G(OOH*) − G(clean) − 2 G(H2O) + 1.5 G(H2); ΔG(O*) uses 1 H2O, 1 H2; ΔG(OH*) uses 1 H2O, 0.5 H2. Every G evaluated by `performance/thermal.free_energy(row, T_k)` at T_k = `experiment_temperature_c` + 273.15; gas refs from `_ref` rows. |
+| CHE (Phase 6) | ΔG(OOH*) = G(OOH*) − G(clean) − 2 G(H2O) + 1.5 G(H2); ΔG(O*) uses 1 H2O, 1 H2; ΔG(OH*) uses 1 H2O, 0.5 H2. Confirmed against the group's own `mkm_analysis/ORR_MKM/base_model/grep_values.py`. Every G evaluated by `performance/thermal.free_energy(row, T_k)` at T_k = `experiment_temperature_c` + 273.15; gas refs from `_ref` rows. |
 | Two temperatures | `synthesis_temperature_c` feeds Eq. 3 / gas G(T) / Eq. 10 only; `experiment_temperature_c` feeds all performance free energies only. Grep both names through `src/` and confirm neither is used in the other's domain. `grep -rn "298" src/` must hit only `constants.py`. |
 | Thermal fallback | a `performance.db` row without `data["vib_energies_ev"]` must warn when `corr_temperature_k` ≠ input temperature (> 1 K). |
+| H2O reference (Phase 6) | **liquid water**, as gas-phase H2O at the saturation pressure (0.035 bar at 298.15 K), per the ruling on open question C. 1 bar is a defect: it shifts every ΔG by +0.0861 eV per H2O in the reference (ΔG(OOH*) by +0.172 eV) and moves U_eq from 1.23 V to 1.187 V, making the 4.92/3.52 eV constants wrong. Assert the pressure. The baseline's `dg_h2o = -12.759` is a 1 bar value and must not be imported; nor may `dg_h2 = -7.124`, which does not rebuild from the db's H2 row. |
 | U_L(2e⁻) | min(4.92 − ΔG_OOH, ΔG_OOH − 3.52). U_L(4e⁻) min over four steps with 4.92 eV total. |
 | Solvated stability | all energies in ΔG_f from the same `solvation` tag; mixing vacuum and implicit rows is a defect unless documented. |
 

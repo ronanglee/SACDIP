@@ -147,11 +147,27 @@ references:
   # E = -12.839671 eV, BEEF-vdW (GGA = bf), ENCUT 600 eV, with an OUTCAR.vib
   # alongside it.
   #
-  # It is NOT activated here on purpose.  The three gas references above carry
-  # zpe_ev and h0_ev taken from the baseline, which has no NIST table for H2O
-  # (thermo_data.py defines H2, N2 and NH3 only), and the computational hydrogen
-  # electrode fixes the H2O reference at a chosen pressure -- 0.035 bar in the
-  # usual Norskov convention.  Writing a row now would bake in a convention that
-  # no published number in this paper can check, which is the failure mode the
-  # Phase 1 review caught with `ts_ev: 0.0`.  Phase 6 activates it once the
-  # convention is settled.
+  # THE CONVENTION IS NOW SETTLED (Ronan's ruling on open question C,
+  # 2026-09-15): the H2O reference is LIQUID water, evaluated as gas-phase H2O
+  # at the water/vapour saturation pressure -- 0.035 bar at 298.15 K.  The
+  # reason is that the work plan's own U_L constants (4.92 and 3.52 eV) and
+  # equilibrium potentials (1.23 / 0.70 V) are liquid-water quantities; 1 bar
+  # would shift every adsorbate free energy by +0.0861 eV per H2O in the
+  # reference and move U_eq to 1.187 V.
+  #
+  # NOTE THIS DEPARTS FROM THE BASELINE.  mkm_analysis/ORR_MKM/base_model/
+  # grep_values.py hard-codes dg_h2o = -12.759, which rebuilds from the OUTCAR
+  # below at 1 BAR to 4 meV and misses the liquid value by 90 meV.  Its
+  # o2_christensen = 0.2 empirical O2 correction may be absorbing part of that.
+  #
+  # THE ROW IS STILL NOT WRITTEN, and not because of the convention: it must
+  # come from the same calculation settings as the OOH*/O*/OH* runs, which do
+  # not exist yet.  Writing it alone is the failure mode the Phase 1 review
+  # caught with `ts_ev: 0.0`.  Phase 6 activates it together with the
+  # adsorbates.
+  #
+  # Phase 6 must RECOMPUTE every gas reference from these rows via
+  # thermal.free_energy and import no literal from the baseline: its
+  # dg_h2 = -7.124 cannot be rebuilt from the H2 row above (E = -7.178,
+  # zpe 0.27, h0 0.09), which gives -7.2218 at 1 bar -- 98 meV away, i.e. a
+  # different calculation.

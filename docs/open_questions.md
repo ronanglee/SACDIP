@@ -4,9 +4,11 @@ Work plan section 8 lists five; this file tracks their live status plus what the
 Phase 1 build and its QA review turned up. Items marked **blocking** stop a named
 phase from reproducing a published number.
 
-Nothing is blocking a phase right now. **C** still needs a decision from you
-before Phase 6 runs (which H2O convention the computational hydrogen electrode
-should use), but Phases 2-5 do not touch it.
+**C's convention half is closed** by your ruling of 15 Sep 2026: the CHE
+references liquid water, at the vapour saturation pressure. **C's data half is
+not, and is the only thing still blocking a phase** -- `performance.db` has no
+`OOH`/`O`/`OH` rows and Phase 6 cannot run without them. Phases 2-5 do not touch
+either half.
 
 **Phase 4's four items, H, I, J and K, are closed by your ruling of
 15 Sep 2026** ("go with your recommendations"). Each is kept below with what was
@@ -24,26 +26,77 @@ R-factor is the acceptance criterion, and PDF Table 3 is not. Details below.
 
 ## Blocking
 
-### C. ORR adsorbate OUTCARs — blocks Phase 6 (work plan question 2)
+### C. ORR adsorbate OUTCARs and the CHE water reference — **half closed, half still blocking**
 
-`performance.db` holds only `clean` site rows. Phase 6 needs `OOH`, `O` and
-`OH` (vacuum and implicit) for the sites that pass screening, plus an `H2O`
-reference for the computational hydrogen electrode. The work plan says the
-adsorbate runs are somewhere under `asm_orr_rxn/paper1_pt_pd/pd/`.
+Your ruling of 15 Sep 2026 closes the **convention** half. The **data** half is
+not something a ruling can close: `performance.db` still has no `OOH`, `O` or
+`OH` rows, and Phase 6 cannot run without them. They are believed to be
+somewhere under `asm_orr_rxn/paper1_pt_pd/pd/`; **this is the one thing still
+needed from you.**
 
-**The H2O reference has been found**, in the same project tree as the graphene
-sheet: `molecule/H2O/OUTCAR` under the `--reference-root` used for the build,
-E = -12.839671 eV, BEEF-vdW, ENCUT 600 eV, with an `OUTCAR.vib` beside it.
+#### The convention: reference H2O as **liquid**, at the vapour-equilibrium pressure
 
-It is **not** written as a row yet, on purpose. The other three gas references
-carry `zpe_ev` and `h0_ev` from the baseline, and the baseline has no NIST table
-for H2O (`thermo_data.py` defines H2, N2 and NH3 only); the computational
-hydrogen electrode also fixes H2O at a chosen pressure, 0.035 bar in the usual
-convention. Writing the row now would bake in a convention that no published
-number in this paper can check — the same failure mode as the `ts_ev: 0.0` that
-QA caught in Phase 1. **What is needed:** which convention Phase 6 should use.
+Phase 6 will evaluate the water reference as gas-phase H2O at the water/vapour
+equilibrium pressure — 0.035 bar at 298.15 K, the saturation pressure at the
+input temperature in general — which is the standard stand-in for liquid water.
 
-Phases 1–5 are unaffected: identification and stability need none of this.
+**The argument is the work plan's own constants, not a preference.** Section 7's
+Phase 6 gate fixes `U_L(2e-) = min(4.92 - dG_OOH, dG_OOH - 3.52)` and the
+equilibrium potentials 1.23 V and 0.70 V. Those are *liquid*-water quantities.
+Referencing to gas-phase H2O at 1 bar instead shifts every adsorbate free energy
+by +0.0861 eV per H2O in the reference — `dG(OOH*)` by +0.172 eV, `dG(O*)` and
+`dG(OH*)` by +0.086 eV — and drags the 4-electron equilibrium potential from
+1.23 V to **1.187 V**. The 4.92 and 3.52 in the formula would then be wrong by
+0.17 eV and every `U_L` skewed by it. Liquid water is the only choice that makes
+the volcano self-consistent with the potentials the work plan already fixes.
+
+#### Two findings that made this necessary, and one of them contradicts the baseline
+
+The group's own ORR baseline was found this session at
+`mkm_analysis/ORR_MKM/base_model/grep_values.py`. Its CHE stoichiometry is
+exactly what the QA skill's trap table already requires:
+
+```python
+rxns['OOH'] = gibbs['OOH'] + o2_christensen + 3/2*dg_h2 - gibbs['*'] - 2*dg_h2o
+rxns['O']   = gibbs['O']                    +     dg_h2 - gibbs['*'] -   dg_h2o
+rxns['OH']  = gibbs['OH']                   + 1/2*dg_h2 - gibbs['*'] -   dg_h2o
+```
+
+and its adsorbate correction is `zpe + u - Ts` from the harmonic frequencies at
+298.15 K (`kt = 0.02568`), i.e. ASE `HarmonicThermo`. Both confirmed. But:
+
+1. **The baseline referenced water at 1 bar, not as liquid.** Its
+   `dg_h2o = -12.759` rebuilds from the located `molecule/H2O/OUTCAR`
+   (E = -12.839671 eV) with ZPE 0.56 and Cp 0.10 at **1 bar** to **4 meV**
+   (-12.7632), and misses the 0.035 bar liquid value (-12.8493) by **90 meV**.
+   So the recommendation above **departs from the baseline**. It is very likely
+   that the baseline's `o2_christensen = 0.2` empirical O2 correction is partly
+   absorbing this, since the two enter the O2-referenced pathway with opposite
+   sign — but that is a guess, and the package should not inherit a compensating
+   pair of errors. **If you would rather Phase 6 reproduce the baseline exactly,
+   overrule this**: it is the one recommendation in this file that puts internal
+   consistency ahead of baseline fidelity.
+2. **The baseline's gas constants are not the database's.** `dg_h2 = -7.124`
+   cannot be rebuilt from the db's H2 row (E = -7.178, ZPE 0.27, Cp 0.09) under
+   any standard convention — at 1 bar that row gives **-7.2218**, 98 meV away.
+   The baseline's H2 came from a different calculation. Phase 6 must therefore
+   **recompute every gas reference from the db rows via `thermal.free_energy`**
+   and must not import `dg_h2` / `dg_h2o` as numbers, or it will mix two
+   incompatible sets of DFT settings.
+
+#### What this means for the build
+
+- The convention is an **explicit input key**, not a hidden constant, and it is
+  temperature-aware: section 6.1 forbids hard-coding 298.15 K, and the
+  saturation pressure is temperature dependent.
+- **The H2O row is still not written.** It must come from the same calculation
+  settings as the OOH/O/OH runs, which do not exist yet; writing it alone would
+  repeat the mistake this item was opened to avoid.
+- The Phase 6 QA gate carries the convention and the +0.0861 eV/H2O figure, so a
+  silent switch to 1 bar is a gate failure rather than a 0.17 eV drift nobody
+  notices.
+
+Phases 1-5 are unaffected: identification and stability need none of this.
 
 ---
 
