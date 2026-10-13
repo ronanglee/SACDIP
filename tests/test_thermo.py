@@ -646,6 +646,67 @@ def test_a_site_without_a_stored_structure_is_refused(tmp_path, potentials):
 
 
 # --------------------------------------------------------------------------
+# screening.dgf_base_only: Delta G_f on bare structures, inherited by variants
+# --------------------------------------------------------------------------
+
+
+def test_base_site_of_takes_the_longest_underscore_prefix():
+    bases = ["FeN3C10", "FeN3C10_porp", "FeN4C12", "PdN4C10"]
+    assert formation.base_site_of("FeN4C12_O2", bases) == "FeN4C12"
+    assert formation.base_site_of("FeN4C12_O2_bridge", bases) == "FeN4C12"
+    assert formation.base_site_of("FeN3C10_porp_O2", bases) == "FeN3C10_porp"
+    assert formation.base_site_of("FeN4C12", bases) is None
+    # "+" marks a different structure, not an adsorbate state.
+    assert formation.base_site_of("PdN4C10+1N", bases) is None
+
+
+def _base_db(tmp_path):
+    """A performance.db with the Pd references, one bare site and its O2 variant."""
+    from ase import Atoms
+    from ase.db import connect
+
+    db_path = tmp_path / "bases.db"
+    db = connect(str(db_path))
+    common = dict(
+        metal="Pd", solvation="vacuum", functional="BEEF-vdW", program="VASP",
+        source_path="synthetic/OUTCAR",
+    )
+    db.write(
+        Atoms("C4N2Pd", positions=[(i, 0, 0) for i in range(7)]),
+        site_id="PdN2C4", adsorbate="clean", energy_ev=-60.0, **common,
+    )
+    # The variant's own clean row holds O, which Eq. 2 cannot price: under
+    # dgf_base_only it must be ignored, not refused.
+    db.write(
+        Atoms("C4N2PdO2", positions=[(i, 0, 0) for i in range(9)]),
+        site_id="PdN2C4_O2", adsorbate="clean", energy_ev=-70.0, **common,
+    )
+    return db_path
+
+
+def test_dgf_base_only_gives_a_variant_its_bases_energy(tmp_path, potentials):
+    db_path = _base_db(tmp_path)
+    energies, inherited = formation.formation_energies_from_bases(
+        db_path, potentials, ["PdN2C4", "PdN2C4_O2", "PdN2C4_O2_bridge", "PdN9"]
+    )
+    assert inherited == {"PdN2C4_O2": "PdN2C4", "PdN2C4_O2_bridge": "PdN2C4"}
+    assert set(energies) == {"PdN2C4", "PdN2C4_O2", "PdN2C4_O2_bridge"}
+    base = energies["PdN2C4"]
+    assert base.base_site is None
+    for variant in ("PdN2C4_O2", "PdN2C4_O2_bridge"):
+        assert energies[variant].dg_f_ev == base.dg_f_ev
+        assert energies[variant].passes_screen == base.passes_screen
+        assert energies[variant].base_site == "PdN2C4"
+        assert energies[variant].site_id == variant
+
+
+def test_without_dgf_base_only_the_variant_row_is_still_refused(tmp_path, potentials):
+    """The default path is unchanged: an O-bearing clean row has no Eq. 2 price."""
+    with pytest.raises(formation.FormationError, match="no chemical potential"):
+        formation.formation_energies(_base_db(tmp_path), potentials)
+
+
+# --------------------------------------------------------------------------
 # Added by QA (Phase 2 review): the screening threshold itself
 # --------------------------------------------------------------------------
 

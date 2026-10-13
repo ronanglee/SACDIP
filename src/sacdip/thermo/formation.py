@@ -36,7 +36,7 @@ from __future__ import annotations
 import math
 import warnings
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -117,6 +117,12 @@ class FormationEnergy:
         The solvation treatment of the row the energy came from.
     energy_ev:
         The site's DFT total energy, for the report's audit trail.
+    base_site:
+        ``None`` when the energy is the site's own.  Under
+        ``screening.dgf_base_only`` an adsorbate-bearing site carries its
+        bare base's energy, and this names that base; ``composition`` and
+        ``energy_ev`` are then the base's (see
+        :func:`formation_energies_from_bases`).
     """
 
     site_id: str
@@ -124,6 +130,7 @@ class FormationEnergy:
     composition: Mapping[str, int]
     solvation: str
     energy_ev: float
+    base_site: str | None = None
 
     @property
     def passes_screen(self) -> bool:
@@ -508,6 +515,96 @@ def formation_energies(
     return dict(sorted(out.items()))
 
 
+#: Separator between a base site_id and its adsorbate suffix: ``X_O2`` is ``X``
+#: carrying ``O2``.  ``+`` is not one -- ``X+1N`` is a different structure, not
+#: an adsorbate state.
+ADSORBATE_SEPARATOR: str = "_"
+
+
+def base_site_of(site_id: str, bases: Sequence[str]) -> str | None:
+    """Return the base of ``site_id`` among ``bases``, or ``None``.
+
+    The base is the longest ``b`` in ``bases`` for which ``site_id`` is
+    ``b + "_" + <suffix>``.  Longest wins so that ``X_porp_O2`` maps to
+    ``X_porp`` rather than to an ``X`` that happens to exist.  A site is never
+    its own base.
+    """
+    matches = [
+        b for b in bases
+        if b != site_id and site_id.startswith(b + ADSORBATE_SEPARATOR)
+    ]
+    return max(matches, key=len) if matches else None
+
+
+def formation_energies_from_bases(
+    performance_db: str | Path,
+    potentials: ChemicalPotentials,
+    site_ids: Sequence[str],
+    *,
+    solvation: str = "vacuum",
+) -> tuple[dict[str, FormationEnergy], dict[str, str]]:
+    """Return Delta G_f computed on bare structures only, inherited by the rest.
+
+    This is ``screening.dgf_base_only``.  Eq. 2 is evaluated only for the
+    *base* sites -- the ``clean`` rows whose ``site_id`` is not another clean
+    row's ``site_id`` plus an ``_<adsorbate>`` suffix.  Every site in
+    ``site_ids`` that is such a variant of a base (``X_O2`` and
+    ``X_O2_bridge`` of ``X``) gets the base's Delta G_f, so it
+    passes the screen exactly when its base does.  The adsorbate is treated as
+    free once the site exists; its own binding energy is the performance
+    stage's business, not the formation screen's.
+
+    A variant's own ``clean`` row, if one exists, is ignored -- Eq. 2 has no
+    chemical potential for the adsorbate's elements anyway.
+
+    Returns
+    -------
+    tuple
+        ``(energies, inherited)``: ``{site_id: FormationEnergy}`` over the
+        bases and every variant that found one, ordered by ``site_id``; and
+        ``{variant: base}`` for the variants.  A site in ``site_ids`` with
+        neither its own base row nor a base is absent from both, as it would
+        be from :func:`formation_energies`.
+    """
+    clean_ids = sorted(
+        {
+            row.site_id
+            for row in query.iter_rows(
+                performance_db,
+                with_data=False,
+                adsorbate=CLEAN_ADSORBATE,
+                solvation=solvation,
+            )
+        }
+        - {schema.REFERENCE_SITE_ID}
+    )
+    bases = [s for s in clean_ids if base_site_of(s, clean_ids) is None]
+    if not bases:
+        raise FormationError(
+            "performance.db has no " + repr(CLEAN_ADSORBATE) + " rows with "
+            "solvation " + repr(solvation) + " for a bare site"
+        )
+    energies = formation_energies(
+        performance_db, potentials, solvation=solvation, only=bases
+    )
+
+    # Search the bases only: a variant added below must not become another
+    # variant's base (X_O2_bridge -> X, not -> X_O2).
+    priced = list(energies)
+    inherited: dict[str, str] = {}
+    for site in site_ids:
+        if site in energies:
+            continue
+        base = base_site_of(site, priced)
+        if base is None:
+            continue
+        energies[site] = replace(
+            energies[base], site_id=site, base_site=base
+        )
+        inherited[site] = base
+    return dict(sorted(energies.items())), dict(sorted(inherited.items()))
+
+
 def passing_sites(
     energies: Mapping[str, FormationEnergy]
 ) -> list[str]:
@@ -593,14 +690,17 @@ def boltzmann_populations(
 
 
 __all__ = [
+    "ADSORBATE_SEPARATOR",
     "CLEAN_ADSORBATE",
     "ChemicalPotentials",
     "FormationEnergy",
     "FormationError",
     "GRAPHENE_REFERENCE",
+    "base_site_of",
     "boltzmann_populations",
     "chemical_potentials",
     "formation_energies",
+    "formation_energies_from_bases",
     "formation_energy_ev",
     "hydrogen_chemical_potential_ev",
     "nitrogen_chemical_potential_ev",

@@ -343,7 +343,40 @@ def screen(
         nh3_richness_n=inp.sample.nh3_richness_n,
         synthesis_temperature_c=inp.sample.synthesis_temperature_c,
     )
-    energies = formation.formation_energies(inp.databases.performance, potentials)
+    warnings: list[str] = [w for c in candidates for w in c.warnings]
+    force_pass = list(inp.screening.include)
+
+    if inp.screening.dgf_base_only:
+        energies, inherited = formation.formation_energies_from_bases(
+            inp.databases.performance,
+            potentials,
+            [c.site_id for c in candidates],
+        )
+        if inherited:
+            warnings.append(
+                "screening.dgf_base_only: Delta G_f is computed on the bare "
+                "structures only, and "
+                + ", ".join(v + " <- " + b for v, b in inherited.items())
+                + " take their base's value, so each passes exactly when its "
+                "base does. The adsorbate is not priced, and the Eq. 10 "
+                "Boltzmann check splits a base's weight evenly over it and its "
+                "variants."
+            )
+        # A forced base forces its variants too, as a passing base passes them.
+        carried = sorted(
+            v for v, b in inherited.items() if b in force_pass and v not in force_pass
+        )
+        if carried:
+            force_pass += carried
+            warnings.append(
+                "screening.dgf_base_only: screening.sites.include also forces "
+                + ", ".join(v + " (via " + inherited[v] + ")" for v in carried)
+                + ", because a variant follows its base."
+            )
+    else:
+        energies = formation.formation_energies(
+            inp.databases.performance, potentials
+        )
 
     experimental = read_spectrum(inp.xanes.file)
     calculated = {
@@ -351,8 +384,6 @@ def screen(
         for candidate in candidates
         if candidate.xanes is not None
     }
-
-    warnings: list[str] = [w for c in candidates for w in c.warnings]
 
     without_spectrum = sorted(
         c.site_id for c in candidates if c.xanes is None and c.site_id in energies
@@ -375,7 +406,7 @@ def screen(
         energy_shift_ev=shift_ev,
         shift_was_auto=was_auto,
         warn_ratio=inp.xanes.rfactor_warn_ratio,
-        force_pass=inp.screening.include,
+        force_pass=force_pass,
         exclude=inp.screening.exclude,
     )
     warnings.extend(screened.warnings)
@@ -763,6 +794,7 @@ def _assumptions(
         "screening_criterion": inp.screening.criterion,
         "screening_include": list(inp.screening.include),
         "screening_exclude": list(inp.screening.exclude),
+        "screening_dgf_base_only": inp.screening.dgf_base_only,
         "xanes_energy_shift_ev": screen_stage.result.energy_shift_ev,
         "xanes_shift_was_auto": screen_stage.result.shift_was_auto,
         "xanes_normalisation": inp.xanes.normalisation,

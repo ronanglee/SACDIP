@@ -231,6 +231,16 @@ def test_an_override_naming_an_unknown_site_is_rejected(document):
     assert any("NotASite" in e for e in report.errors)
 
 
+def test_dgf_base_only_defaults_off_and_must_be_a_bool(document):
+    """Off unless asked for, so the published per-site screen is the default."""
+    assert _parse(document).screening.dgf_base_only is False
+    on = _edited(document, "screening", dgf_base_only=True)
+    assert _parse(on).screening.dgf_base_only is True
+    wrong = _edited(document, "screening", dgf_base_only="yes")
+    with pytest.raises(InputError, match="dgf_base_only"):
+        _parse(wrong)
+
+
 def test_the_metal_free_reference_may_be_omitted(document):
     """Omitting it changes the answer materially, so it must be possible and stated."""
     edited = _edited(document, "xps", metal_free_reference=None)

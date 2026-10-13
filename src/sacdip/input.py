@@ -252,11 +252,18 @@ class ScreeningInput:
     exclude:
         Sites dropped from the passing set although they pass.  Applied after
         ``include``, so a site named in both is excluded.
+    dgf_base_only:
+        ``screening.dgf_base_only``, default false.  When true, Delta G_f is
+        computed on the bare structures only, and each adsorbate-bearing site
+        (``X_O2``) takes the Delta G_f -- and so the verdict -- of its base
+        (``X``).  Forcing ``X`` through ``include`` forces its variants
+        too.  See :func:`sacdip.thermo.formation.formation_energies_from_bases`.
     """
 
     criterion: str
     include: tuple[str, ...]
     exclude: tuple[str, ...]
+    dgf_base_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -657,15 +664,21 @@ def _parse_xanes(block: Mapping[str, Any], base: Path) -> XanesInput:
 def _parse_screening(block: Mapping[str, Any]) -> ScreeningInput:
     """Build :class:`ScreeningInput`."""
     where = "screening"
-    _check_keys(block, ("criterion", "sites"), where)
+    _check_keys(block, ("criterion", "sites", "dgf_base_only"), where)
     sites = _require_mapping(block.get("sites"), where + ".sites")
     _check_keys(sites, ("include", "exclude"), where + ".sites")
+    base_only = block.get("dgf_base_only", False)
+    if not isinstance(base_only, bool):
+        raise InputError(
+            where + ".dgf_base_only must be true or false; got " + repr(base_only)
+        )
     return ScreeningInput(
         criterion=_choice(
             block.get("criterion", CRITERIA[0]), CRITERIA, where + ".criterion"
         ),
         include=_string_list(sites.get("include"), where + ".sites.include"),
         exclude=_string_list(sites.get("exclude"), where + ".sites.exclude"),
+        dgf_base_only=base_only,
     )
 
 

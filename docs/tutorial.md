@@ -363,6 +363,7 @@ xanes:
 
 screening:
   criterion: dgf_le_zero           # the only criterion in v1
+  dgf_base_only: false             # true: dG_f on bare sites only; X_O2 etc. pass (or are forced) iff X is
   sites:
     include: []                    # additive
     exclude: []

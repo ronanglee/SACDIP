@@ -109,6 +109,7 @@ def _screen_to_dict(stage) -> dict[str, Any]:
                 "site_id": site.site_id,
                 "dg_f_ev": float(site.dg_f_ev),
                 "solvation": str(stage.formation_energies[site.site_id].solvation),
+                "dg_f_from_base": stage.formation_energies[site.site_id].base_site,
                 "passes": bool(site.passes),
                 "passes_thermodynamic": bool(site.passes_thermodynamic),
                 "forced_by_user": bool(site.forced_by_user),
@@ -648,6 +649,9 @@ def to_markdown(result, *, figures: Sequence[Path] = ()) -> str:
     rows = []
     for site in screen.result.sites:
         note = []
+        base = screen.formation_energies[site.site_id].base_site
+        if base is not None:
+            note.append("dG_f of base " + base + " (screening.dgf_base_only)")
         if site.forced_by_user:
             note.append("forced by screening.sites.include")
         if site.excluded_by_user:
