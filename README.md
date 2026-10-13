@@ -81,6 +81,10 @@ sacdip --help
 
 Python ≥ 3.10. Dependencies: numpy, scipy, ase, pyyaml, pandas, matplotlib.
 
+New here? [`docs/tutorial.md`](docs/tutorial.md) walks through the shipped example, how to
+read the report it produces, and how to set up a run on your own sample. What follows is the
+condensed reference.
+
 ## Usage
 
 ```bash

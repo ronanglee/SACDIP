@@ -127,7 +127,10 @@ def test_a_gas_reference_goes_through_ideal_gas_thermochemistry(dbs):
     result = thermal.free_energy(row, STANDARD_TEMPERATURE_K)
 
     assert result.method == "ideal_gas"
-    assert result.pressure_bar == pytest.approx(1.01325)
+    # Exactly 1 bar, the thermochemical standard state. This read 1.01325 --
+    # the standard *atmosphere* -- until Phase 6 QA caught it, and the defect
+    # was pinned right here by a test that asserted the wrong number.
+    assert result.pressure_bar == 1.0
     assert result.entropy_term_ev == pytest.approx(0.40, abs=0.02)
     assert result.correction_ev < 0.0
     cached = float(row["zpe_ev"]) + float(row["cp_ev"])
@@ -327,7 +330,7 @@ def test_pdn4c10_is_two_electron_selective(evaluated):
     """
     site = evaluated.sites["PdN4C10"]
     assert site.selectivity == "2e"
-    assert site.selectivity_basis == "overpotential"
+    assert site.selectivity_basis == "shared_limiting_step"
     assert site.limiting_step_4e == orr.SHARED_FIRST_STEP
     assert site.limiting_step_2e == orr.SHARED_FIRST_STEP
     assert site.u_l_2e_v == pytest.approx(site.u_l_4e_v, abs=1e-12)
@@ -337,7 +340,7 @@ def test_pdn4c10_is_two_electron_selective(evaluated):
 def test_the_shared_limiting_step_always_favours_peroxide(evaluated):
     """Because the two equilibrium potentials differ by 0.53 V and U_L does not."""
     for site in evaluated.sites.values():
-        if site.selectivity_basis != "overpotential":
+        if site.selectivity_basis != "shared_limiting_step":
             continue
         assert site.selectivity == "2e"
         assert site.overpotential_4e_v - site.overpotential_2e_v == pytest.approx(

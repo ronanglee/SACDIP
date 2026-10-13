@@ -67,6 +67,9 @@ from ..db.query import Row
 TEMPERATURE_MISMATCH_TOLERANCE_K: float = 1.0
 
 #: Standard pressure in bar, the default for every gas reference but water.
+#: Exactly 1.0, since :data:`~sacdip.constants.STANDARD_PRESSURE_PA` is 1 bar --
+#: derived rather than written as a literal so that the two cannot drift apart,
+#: which is how it came to be 1.01325 in the first place.
 STANDARD_PRESSURE_BAR: float = STANDARD_PRESSURE_PA / PA_PER_BAR
 
 

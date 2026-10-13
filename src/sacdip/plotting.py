@@ -41,6 +41,7 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from .constants import U0_ORR_2E_V, U0_ORR_4E_V
 from .io.spectra import minmax_normalise
 from .xps import distribution as distribution_module
 from .xps import fit as fit_module
@@ -385,10 +386,13 @@ def volcano_figure(result, path: Path) -> Path:
             color="tab:orange",
             label=r"$U_L(2e^-)$",
         )
-        for potential, colour, label in (
-            (1.23, "tab:blue", r"$U^0 = 1.23$ V"),
-            (0.70, "tab:orange", r"$U^0 = 0.70$ V"),
+        # From constants.py, not written twice: a figure whose equilibrium
+        # potentials disagree with the table beside it is worse than no figure.
+        for potential, colour in (
+            (U0_ORR_4E_V, "tab:blue"),
+            (U0_ORR_2E_V, "tab:orange"),
         ):
+            label = r"$U^0 = " + format(potential, ".2f") + r"$ V"
             axes.axhline(
                 potential, color=colour, linewidth=0.8, alpha=0.4, linestyle=":"
             )

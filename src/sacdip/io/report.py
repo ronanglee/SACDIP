@@ -513,7 +513,9 @@ def _performance_lines(stage) -> list[str]:
             )
         lines.append("")
 
-    if any(s.selectivity_basis == "overpotential" for s in result.sites.values()):
+    if any(
+        s.selectivity_basis == "shared_limiting_step" for s in result.sites.values()
+    ):
         lines.append(
             "Selectivity here is not from U_L(2e-) > U_L(4e-): both paths are "
             "limited by the same first step, " + orr.SHARED_FIRST_STEP + ", so "

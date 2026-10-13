@@ -46,7 +46,13 @@ J_PER_MOL_K_TO_EV_PER_K: float = 1.036427e-5
 STANDARD_TEMPERATURE_K: float = 298.15
 
 #: Standard pressure in Pa, for ideal-gas thermochemistry of the gas references.
-STANDARD_PRESSURE_PA: float = 101325.0
+#: **Exactly 1 bar**, which is the thermochemical standard state (IUPAC, 1982).
+#: It is *not* the standard atmosphere, 101325 Pa: that value stood here until
+#: the Phase 6 QA round caught it, and it made every gas reference 0.34 meV low
+#: -- G(H2) -7.21391 eV instead of -7.21424 -- while the docstrings, the work
+#: plan and the report all said "1 bar". It reached U_L as 5.1e-4 V, which is
+#: 500x the tolerance work plan section 6.2 asserts the limiting potentials to.
+STANDARD_PRESSURE_PA: float = 1.0e5
 
 # --------------------------------------------------------------------------
 # Oxygen reduction reaction reference values (Noerskov CHE convention)

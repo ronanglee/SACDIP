@@ -129,10 +129,11 @@ class SitePerformance:
     selectivity:
         ``2e``, ``4e``, ``tie`` or ``unknown``.
     selectivity_basis:
-        ``limiting_potential`` when ``U_L(2e-)`` and ``U_L(4e-)`` differ, and
-        ``overpotential`` when they are equal because the shared first step
-        limits both and the comparison had to be made against each path's own
-        equilibrium potential.  ``None`` when the verdict is ``unknown``.
+        ``limiting_potential`` when the ``U_L(2e-)`` vs ``U_L(4e-)`` comparison
+        decided it, and ``shared_limiting_step`` when it could not -- the shared
+        first step limiting both makes the two potentials equal by construction,
+        and the verdict then follows from the two equilibrium potentials alone
+        and is always ``2e``.  ``None`` when the verdict is ``unknown``.
     free_energies:
         ``state -> FreeEnergy`` for every row that went into the numbers,
         including the ``H2`` and ``H2O`` references, so the arithmetic can be
@@ -441,7 +442,7 @@ def _evaluate_site(
     steps_4e, u_4e, step_4e = _four_electron(dg, messages, site_id)
     steps_2e, u_2e, step_2e = _two_electron(descriptor)
     verdict, basis = _selectivity(u_2e, u_4e, step_2e, step_4e)
-    if basis == "overpotential" and verdict != "unknown":
+    if basis == "shared_limiting_step":
         messages.append(
             site_id + ": both the 2- and 4-electron paths are limited by the "
             "same first step, " + SHARED_FIRST_STEP + ", so their limiting "
@@ -606,13 +607,20 @@ def _selectivity(
     In that case the verdict comes from the overpotential instead: each path is
     measured against its own equilibrium potential, 1.23 V against 0.70 V.  A
     site stuck at the first reduction is much nearer to driving the 2-electron
-    reaction than the 4-electron one -- for equal U_L the two overpotentials
-    differ by exactly 1.23 - 0.70 = 0.53 V -- so a shared limiting step always
-    favours peroxide.  That is the physical content of the weak-binding leg and
-    it is what the published Pd-N-C analysis concludes qualitatively.
+    reaction than the 4-electron one.
 
-    ``basis`` names which comparison was used, so the report never states a
-    verdict without saying how it was reached.
+    **That branch is a constant, not a comparison**, and is written as one.  For
+    equal U_L the two overpotentials differ by exactly U0(4e-) - U0(2e-) =
+    0.53 V, always in the same direction, so a shared limiting step *always*
+    favours peroxide; there is no input for which it could answer ``4e``.  That
+    is the physical content of the weak-binding leg and it is what the published
+    Pd-N-C analysis concludes qualitatively -- but a reader is entitled to know
+    that no comparison took place, so ``basis`` comes back as
+    ``shared_limiting_step`` rather than as the name of a comparison.
+
+    The condition can only fire where the 2-electron path is step-1 limited,
+    i.e. Delta G(OOH*) > 4.22 eV, which is the weak-binding leg and nowhere
+    else.  On the strong-binding side U_L decides, and it can return ``4e``.
     """
     if u_2e is None or u_4e is None:
         return "unknown", None
@@ -622,14 +630,16 @@ def _selectivity(
             return "2e", "limiting_potential"
         if u_2e < u_4e:
             return "4e", "limiting_potential"
-    # Equal limiting potentials: compare eta = U_eq - U_L on each path.
-    eta_2e = U0_ORR_2E_V - u_2e
-    eta_4e = U0_ORR_4E_V - u_4e
-    if eta_2e < eta_4e:
-        return "2e", "overpotential"
-    if eta_2e > eta_4e:
-        return "4e", "overpotential"
-    return "tie", "overpotential"
+        # Equal potentials from *different* limiting steps is a genuine tie and
+        # is reported as one.  Falling through to the branch below would answer
+        # "2e" on a coincidence, because that branch cannot answer anything
+        # else -- see its docstring.
+        return "tie", "limiting_potential"
+    # The shared step limits both, so U_L(2e-) and U_L(4e-) are the same number
+    # and eta(2e-) - eta(4e-) = U0(2e-) - U0(4e-) = -0.53 V whatever that number
+    # is.  The verdict is therefore "2e" by construction, and the basis is named
+    # for the *reason* rather than for a comparison that decides nothing.
+    return "2e", "shared_limiting_step"
 
 
 def _empty(

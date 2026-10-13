@@ -37,6 +37,12 @@ REFERENCE_SITE_ID: str = "_ref"
 #: ``sp`` = neutral single point (supplies the HOMO for the epsilon-max variant).
 XPS_RUN_TYPES: tuple[str, ...] = ("hole", "valence_hole", "sp")
 
+#: The run types a cluster size needs before it counts towards an extrapolation.
+#: The fitted VBM scheme (PDF Eq. 4) uses only ``hole`` and ``valence_hole``;
+#: ``sp`` feeds the epsilon-max diagnostic alone, so a series run without it
+#: (``xps_sp: False``) is still extrapolated and the diagnostic is left out.
+XPS_REQUIRED_RUN_TYPES: tuple[str, ...] = ("hole", "valence_hole")
+
 #: Nitrogen environments recognised by the screening step.  ``env_type`` decides
 #: which experimental reference peak from the input file applies to an environment.
 ENV_TYPES: tuple[str, ...] = ("pyridinic", "graphitic", "pyrrolic")
@@ -511,7 +517,7 @@ def check_integrity(
 
     for (site, env), by_size in sorted(triplets.items()):
         complete = sum(
-            1 for runs in by_size.values() if set(XPS_RUN_TYPES).issubset(runs)
+            1 for runs in by_size.values() if set(XPS_REQUIRED_RUN_TYPES).issubset(runs)
         )
         site_report = report.sites[site]
         if complete >= min_cluster_sizes:
@@ -650,6 +656,7 @@ __all__ = [
     "XANES_DATA_RAW_ENERGY_KEY",
     "XANES_DATA_RAW_KEY",
     "XPS_COLUMNS",
+    "XPS_REQUIRED_RUN_TYPES",
     "XPS_RUN_TYPES",
     "check_integrity",
     "columns_for",

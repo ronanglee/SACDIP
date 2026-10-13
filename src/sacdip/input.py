@@ -311,8 +311,14 @@ class PerformanceInput:
     constant.  It is not a preference: the 4.92 eV and 3.52 eV in the limiting
     potentials and the 1.23 V / 0.70 V equilibrium potentials are liquid-water
     quantities, and referencing gas-phase H2O at 1 bar instead moves every
-    adsorbate free energy by +0.0861 eV per H2O.  Anyone who changes it is
+    adsorbate free energy by about +0.089 eV per H2O.  Anyone who changes it is
     changing which reaction is being modelled, so they have to write it down.
+
+    The work plan and open question C quote **+0.0861 eV** for that shift.  That
+    is the same quantity measured from the literature's 0.035 bar, which is the
+    saturation pressure at 300 K; measured from the saturation pressure at the
+    standard temperature, 0.0317 bar, it is +0.0887 eV.  The package reports the
+    figure it actually computed rather than the one that was written down.
     """
 
     solvation: str | None

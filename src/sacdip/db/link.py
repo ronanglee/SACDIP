@@ -47,11 +47,11 @@ class Environment:
 
     @property
     def complete_sizes(self) -> list[int]:
-        """Cluster indices that have all three run types, sorted."""
+        """Cluster indices that have the ``hole`` and ``valence_hole`` runs, sorted."""
         return sorted(
             idx
             for idx, by_type in self.runs.items()
-            if set(schema.XPS_RUN_TYPES).issubset(by_type)
+            if set(schema.XPS_REQUIRED_RUN_TYPES).issubset(by_type)
         )
 
     def natoms(self, cluster_index: int) -> int:
@@ -364,9 +364,9 @@ def _warn(
         if len(complete) < min_cluster_sizes:
             have = sorted(env.runs)
             missing = {
-                idx: sorted(set(schema.XPS_RUN_TYPES) - set(env.runs[idx]))
+                idx: sorted(set(schema.XPS_REQUIRED_RUN_TYPES) - set(env.runs[idx]))
                 for idx in have
-                if not set(schema.XPS_RUN_TYPES).issubset(env.runs[idx])
+                if not set(schema.XPS_REQUIRED_RUN_TYPES).issubset(env.runs[idx])
             }
             candidate.warnings.append(
                 "environment " + label + " has complete run-type triplets for "

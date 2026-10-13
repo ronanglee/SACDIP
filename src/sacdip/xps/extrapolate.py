@@ -250,9 +250,9 @@ def environment_binding_energy(
         hole = float(runs["hole"]["bond_energy_ev"])
         vbm.append(binding_energy_vbm(hole, runs["valence_hole"]["bond_energy_ev"]))
 
-        sp = runs["sp"]
-        alpha = sp.get("homo_alpha_ev")
-        beta = sp.get("homo_beta_ev")
+        sp = runs.get("sp")
+        alpha = sp.get("homo_alpha_ev") if sp is not None else None
+        beta = sp.get("homo_beta_ev") if sp is not None else None
         if alpha is None or beta is None:
             have_epsilon_max = False
         elif have_epsilon_max:

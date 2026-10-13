@@ -791,6 +791,8 @@ def build_xps(
 
                 jobs = sorted(run_dir.glob("*.job"))
                 job = parse_adf_job(jobs[0].read_text(errors="replace")) if jobs else {}
+                if jobs and not job["symbols"]:
+                    job = _restart_job(job, jobs[0], env_dir, run_type, site_id, cluster_index)
 
                 kvp = _xps_kvp(
                     site_id=site_id,
@@ -811,6 +813,44 @@ def build_xps(
         "xps: wrote " + str(written) + " row(s) for " + site_id + " to " + str(out)
     )
     return written
+
+
+def _restart_job(
+    job: dict[str, Any],
+    job_file: Path,
+    env_dir: Path,
+    run_type: str,
+    site_id: str,
+    cluster_index: int,
+) -> dict[str, Any]:
+    """Fill in the atom list of a restarted ADF run from a sibling run.
+
+    A run restarted with ``LoadSystem`` / ``EngineRestart`` reads its geometry from
+    the previous ``ams.rkf`` and so has no ``Atoms`` block to read the cluster size
+    and the ``.1``-marked core-excited atom from.  Every run type of one
+    environment and cluster is set up on the same geometry with the same excited
+    atom, so those are taken from the first sibling run whose job file has them.
+    The functional, basis and charge stay this run's own.
+    """
+    if "loadsystem" not in job_file.read_text(errors="replace").lower():
+        return job
+    for sibling in schema.XPS_RUN_TYPES:
+        if sibling == run_type:
+            continue
+        for path in sorted((env_dir / sibling).glob("*.job")):
+            donor = parse_adf_job(path.read_text(errors="replace"))
+            if donor["symbols"]:
+                _warn(
+                    site_id + " " + env_dir.name + "/" + run_type + " cluster "
+                    + str(cluster_index) + ": restarted run (LoadSystem) has no "
+                    "Atoms block; atom list and excited atom taken from "
+                    + sibling + "/" + path.name
+                )
+                merged = dict(job)
+                for key in ("symbols", "excited_atom_index", "excited_element"):
+                    merged[key] = donor[key]
+                return merged
+    return job
 
 
 def _xps_kvp(

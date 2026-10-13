@@ -810,7 +810,7 @@
     "warnings": [
       "the solvated Delta G_f measures implicit-solvent site energies against 'vacuum' references: graphene, the bulk metal and the gases were never run in implicit solvent. The site's solvation energy is therefore in the number and the references' is not, so the solvated column is a mixed quantity -- read the vacuum-to-solvated difference as an indication, not as a solvation energy.",
       "performance.db has no '_ref' rows with solvation 'implicit', so the chemical potentials -- graphene, the metal and the gases -- come from the vacuum references. A Delta G_f computed from 'implicit' site energies against vacuum references mixes two treatments; the report must say so (work plan Phase 6 gate).",
-      "PdN4C10: both the 2- and 4-electron paths are limited by the same first step, O2 + (H+ + e-) -> OOH*, so their limiting potentials are equal by construction and U_L(2e-) > U_L(4e-) decides nothing. The selectivity reported is from the overpotential against each path's own equilibrium potential instead: eta(2e-) = 0.428 V against eta(4e-) = 0.958 V.",
+      "PdN4C10: both the 2- and 4-electron paths are limited by the same first step, O2 + (H+ + e-) -> OOH*, so their limiting potentials are equal by construction and U_L(2e-) > U_L(4e-) decides nothing. The selectivity reported is from the overpotential against each path's own equilibrium potential instead: eta(2e-) = 0.427 V against eta(4e-) = 0.957 V.",
       "PdN4C10+1N: both the 2- and 4-electron paths are limited by the same first step, O2 + (H+ + e-) -> OOH*, so their limiting potentials are equal by construction and U_L(2e-) > U_L(4e-) decides nothing. The selectivity reported is from the overpotential against each path's own equilibrium potential instead: eta(2e-) = 0.437 V against eta(4e-) = 0.967 V."
     ],
     "temperature_k": 298.15,
@@ -830,40 +830,40 @@
       "PdN4C10": {
         "site_id": "PdN4C10",
         "solvation": "implicit",
-        "dg_ooh_ev": 4.647576625191666,
-        "dg_o_ev": 4.170127116213642,
-        "dg_oh_ev": 1.9811514465395401,
-        "descriptor_ev": 4.647576625191666,
+        "dg_ooh_ev": 4.647069338754658,
+        "dg_o_ev": 4.169788925255636,
+        "dg_oh_ev": 1.980982351060537,
+        "descriptor_ev": 4.647069338754658,
         "descriptor_source": "OOH",
         "steps_4e_ev": [
-          -0.27242337480833356,
-          -0.4774495089780242,
-          -2.188975669674102,
-          -1.9811514465395401
+          -0.2729306612453417,
+          -0.47728041349902206,
+          -2.188806574195099,
+          -1.980982351060537
         ],
         "steps_2e_ev": [
-          -0.27242337480833356,
-          -1.1275766251916663
+          -0.2729306612453417,
+          -1.1270693387546582
         ],
-        "u_l_4e_v": 0.27242337480833356,
-        "u_l_2e_v": 0.27242337480833356,
+        "u_l_4e_v": 0.2729306612453417,
+        "u_l_2e_v": 0.2729306612453417,
         "limiting_step_4e": "O2 + (H+ + e-) -> OOH*",
         "limiting_step_2e": "O2 + (H+ + e-) -> OOH*",
-        "overpotential_4e_v": 0.9575766251916664,
-        "overpotential_2e_v": 0.4275766251916664,
+        "overpotential_4e_v": 0.9570693387546583,
+        "overpotential_2e_v": 0.42706933875465825,
         "selectivity": "2e",
-        "selectivity_basis": "overpotential",
+        "selectivity_basis": "shared_limiting_step",
         "free_energies": {
           "H2": {
-            "value_ev": -7.213905391544142,
+            "value_ev": -7.214243582502148,
             "energy_ev": -7.178,
-            "correction_ev": -0.03590539154414163,
+            "correction_ev": -0.03624358250214765,
             "zpe_ev": 0.2763,
             "enthalpy_ev": 0.08992399665352391,
-            "entropy_term_ev": 0.40212938819766586,
+            "entropy_term_ev": 0.402467579155672,
             "method": "ideal_gas",
             "temperature_k": 298.15,
-            "pressure_bar": 1.01325
+            "pressure_bar": 1.0
           },
           "H2O": {
             "value_ev": -12.8364085017046,
@@ -922,46 +922,46 @@
           }
         },
         "warnings": [
-          "PdN4C10: both the 2- and 4-electron paths are limited by the same first step, O2 + (H+ + e-) -> OOH*, so their limiting potentials are equal by construction and U_L(2e-) > U_L(4e-) decides nothing. The selectivity reported is from the overpotential against each path's own equilibrium potential instead: eta(2e-) = 0.428 V against eta(4e-) = 0.958 V."
+          "PdN4C10: both the 2- and 4-electron paths are limited by the same first step, O2 + (H+ + e-) -> OOH*, so their limiting potentials are equal by construction and U_L(2e-) > U_L(4e-) decides nothing. The selectivity reported is from the overpotential against each path's own equilibrium potential instead: eta(2e-) = 0.427 V against eta(4e-) = 0.957 V."
         ]
       },
       "PdN4C10+1N": {
         "site_id": "PdN4C10+1N",
         "solvation": "implicit",
-        "dg_ooh_ev": 4.657267146703068,
-        "dg_o_ev": 3.9878691838818767,
-        "dg_oh_ev": 1.9641370843937391,
-        "descriptor_ev": 4.657267146703068,
+        "dg_ooh_ev": 4.65675986026606,
+        "dg_o_ev": 3.9875309929238707,
+        "dg_oh_ev": 1.9639679889147361,
+        "descriptor_ev": 4.65675986026606,
         "descriptor_source": "OOH",
         "steps_4e_ev": [
-          -0.2627328532969315,
-          -0.6693979628211917,
-          -2.0237320994881376,
-          -1.9641370843937391
+          -0.26324013973393967,
+          -0.6692288673421896,
+          -2.0235630040091346,
+          -1.9639679889147361
         ],
         "steps_2e_ev": [
-          -0.2627328532969315,
-          -1.1372671467030684
+          -0.26324013973393967,
+          -1.1367598602660602
         ],
-        "u_l_4e_v": 0.2627328532969315,
-        "u_l_2e_v": 0.2627328532969315,
+        "u_l_4e_v": 0.26324013973393967,
+        "u_l_2e_v": 0.26324013973393967,
         "limiting_step_4e": "O2 + (H+ + e-) -> OOH*",
         "limiting_step_2e": "O2 + (H+ + e-) -> OOH*",
-        "overpotential_4e_v": 0.9672671467030685,
-        "overpotential_2e_v": 0.43726714670306843,
+        "overpotential_4e_v": 0.9667598602660603,
+        "overpotential_2e_v": 0.4367598602660603,
         "selectivity": "2e",
-        "selectivity_basis": "overpotential",
+        "selectivity_basis": "shared_limiting_step",
         "free_energies": {
           "H2": {
-            "value_ev": -7.213905391544142,
+            "value_ev": -7.214243582502148,
             "energy_ev": -7.178,
-            "correction_ev": -0.03590539154414163,
+            "correction_ev": -0.03624358250214765,
             "zpe_ev": 0.2763,
             "enthalpy_ev": 0.08992399665352391,
-            "entropy_term_ev": 0.40212938819766586,
+            "entropy_term_ev": 0.402467579155672,
             "method": "ideal_gas",
             "temperature_k": 298.15,
-            "pressure_bar": 1.01325
+            "pressure_bar": 1.0
           },
           "H2O": {
             "value_ev": -12.8364085017046,
@@ -1030,11 +1030,11 @@
         "PdN4C10+1N": 0.4074110900761389
       },
       "dropped": [],
-      "descriptor_ev": 4.651524651124033,
-      "u_l_4e_v": 0.2684753488759668,
-      "u_l_2e_v": 0.2684753488759668,
+      "descriptor_ev": 4.651017364687025,
+      "u_l_4e_v": 0.26898263531297495,
+      "u_l_2e_v": 0.26898263531297495,
       "selectivity": "2e",
-      "selectivity_basis": "overpotential"
+      "selectivity_basis": "shared_limiting_step"
     },
     "volcano_peaks": {
       "four_electron": [
@@ -1089,7 +1089,7 @@
     "peaks PdN4C10 (398.50 eV) and N-doped pyridinic (397.90 eV) are 0.60 eV apart, just below the 0.60 eV resolution limit at a total FWHM of 1.37 eV (PDF section 3.1). The split between them is determined, but weakly: it is the first quantity a systematic binding-energy error moves.",
     "the solvated Delta G_f measures implicit-solvent site energies against 'vacuum' references: graphene, the bulk metal and the gases were never run in implicit solvent. The site's solvation energy is therefore in the number and the references' is not, so the solvated column is a mixed quantity -- read the vacuum-to-solvated difference as an indication, not as a solvation energy.",
     "performance.db has no '_ref' rows with solvation 'implicit', so the chemical potentials -- graphene, the metal and the gases -- come from the vacuum references. A Delta G_f computed from 'implicit' site energies against vacuum references mixes two treatments; the report must say so (work plan Phase 6 gate).",
-    "PdN4C10: both the 2- and 4-electron paths are limited by the same first step, O2 + (H+ + e-) -> OOH*, so their limiting potentials are equal by construction and U_L(2e-) > U_L(4e-) decides nothing. The selectivity reported is from the overpotential against each path's own equilibrium potential instead: eta(2e-) = 0.428 V against eta(4e-) = 0.958 V.",
+    "PdN4C10: both the 2- and 4-electron paths are limited by the same first step, O2 + (H+ + e-) -> OOH*, so their limiting potentials are equal by construction and U_L(2e-) > U_L(4e-) decides nothing. The selectivity reported is from the overpotential against each path's own equilibrium potential instead: eta(2e-) = 0.427 V against eta(4e-) = 0.957 V.",
     "PdN4C10+1N: both the 2- and 4-electron paths are limited by the same first step, O2 + (H+ + e-) -> OOH*, so their limiting potentials are equal by construction and U_L(2e-) > U_L(4e-) decides nothing. The selectivity reported is from the overpotential against each path's own equilibrium potential instead: eta(2e-) = 0.437 V against eta(4e-) = 0.967 V."
   ]
 }
