@@ -241,6 +241,26 @@ def test_dgf_base_only_defaults_off_and_must_be_a_bool(document):
         _parse(wrong)
 
 
+def test_variants_defaults_to_all_and_a_list_needs_dgf_base_only(document):
+    """Omitted, every variant stays; [] drops them all; a non-empty list must be priced."""
+    assert _parse(document).screening.variants is None
+    on = _edited(document, "screening", dgf_base_only=True, variants=["PdN4C10_O2"])
+    assert _parse(on).screening.variants == ("PdN4C10_O2",)
+    # [] needs no Delta G_f for any variant, so it works with or without dgf_base_only.
+    assert _parse(_edited(document, "screening", variants=[])).screening.variants == ()
+    alone = _edited(document, "screening", variants=["PdN4C10_O2"])
+    with pytest.raises(InputError, match="dgf_base_only"):
+        _parse(alone)
+
+
+def test_adsorbate_sites_are_read_from_the_name():
+    assert input_module.is_adsorbate_site("FeN4C12_O2")
+    assert input_module.is_adsorbate_site("FeN4C12_O2_bridge")
+    assert input_module.is_adsorbate_site("CoN3C10_porp_O2")
+    assert not input_module.is_adsorbate_site("CoN3C10_porp")
+    assert not input_module.is_adsorbate_site("PdN4C10+1N")
+
+
 def test_the_metal_free_reference_may_be_omitted(document):
     """Omitting it changes the answer materially, so it must be possible and stated."""
     edited = _edited(document, "xps", metal_free_reference=None)

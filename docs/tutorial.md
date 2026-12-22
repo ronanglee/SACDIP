@@ -345,7 +345,7 @@ xps:
     pyridinic: 398.2
     graphitic: 400.8
   fit_peak: pyridinic              # which of those peaks this file is
-  metal_free_reference:            # optional; fitted, then removed
+  metal_free_reference:            # optional; fitted, reported with and without it
     label: N-doped pyridinic
     binding_energy_ev: 397.9
   sigma_ev: 0.58                   # or fwhm_ev: 1.37 — give exactly one
@@ -364,6 +364,7 @@ xanes:
 screening:
   criterion: dgf_le_zero           # the only criterion in v1
   dgf_base_only: false             # true: dG_f on bare sites only; X_O2 etc. pass (or are forced) iff X is
+  # variants: [X_O2]               # keep only these adsorbate sites (need dgf_base_only); [] = bare sites only; omit for all
   sites:
     include: []                    # additive
     exclude: []

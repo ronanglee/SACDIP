@@ -388,6 +388,22 @@ def test_the_reference_peak_carries_a_large_share_of_the_envelope(published):
     assert 100.0 * reference_weight == pytest.approx(43.7, abs=0.5)
 
 
+def test_the_distribution_with_the_reference_keeps_the_metal_free_share(published):
+    """``fractions_with_reference`` is the same fit before the reference is removed.
+
+    The metal-free peak is an entry of its own at its 43.7 % of the envelope,
+    everything sums to 100, and renormalising its metal sites gives back the
+    published distribution.
+    """
+    label = next(p.label for p in published.peaks if p.is_reference)
+    with_reference = published.fractions_with_reference
+    assert with_reference[label] == pytest.approx(43.7, abs=0.5)
+    assert sum(with_reference.values()) == pytest.approx(100.0)
+    metal_total = 100.0 - with_reference[label]
+    for site, percent in published.fractions.items():
+        assert 100.0 * with_reference[site] / metal_total == pytest.approx(percent)
+
+
 def test_the_fit_target_is_area_normalised(experimental, peaks):
     """Rescaling the experimental peak cannot change the distribution.
 

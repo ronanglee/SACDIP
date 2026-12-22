@@ -51,7 +51,7 @@ from .constants import (
 from .db import link, query, schema
 from .db.link import Candidate, References
 from .errors import SacdipError
-from .input import SacdipInput, candidate_filter_extras
+from .input import SacdipInput, candidate_filter_extras, dropped_variants
 from .io.spectra import Spectrum, read_spectrum
 from .performance import orr
 from .performance import stability as stability_module
@@ -176,6 +176,11 @@ class DistributionStage:
     def fractions(self) -> Mapping[str, float]:
         """``site_id -> percent``, the published distribution."""
         return self.result.fractions
+
+    @property
+    def fractions_with_reference(self) -> Mapping[str, float]:
+        """The same before the metal-free peak is removed, which is kept as an entry."""
+        return self.result.fractions_with_reference
 
 
 @dataclass(frozen=True)
@@ -343,7 +348,16 @@ def screen(
         nh3_richness_n=inp.sample.nh3_richness_n,
         synthesis_temperature_c=inp.sample.synthesis_temperature_c,
     )
+    # screening.variants: an unlisted adsorbate site is removed before anything
+    # is computed for it, so it appears nowhere downstream.
+    dropped = dropped_variants(inp, [c.site_id for c in candidates])
+    candidates = [c for c in candidates if c.site_id not in dropped]
     warnings: list[str] = [w for c in candidates for w in c.warnings]
+    if dropped:
+        warnings.append(
+            "screening.variants: " + ", ".join(dropped) + " not listed, so they "
+            "are left out of every step (no R-factor, screen, peak or performance)"
+        )
     force_pass = list(inp.screening.include)
 
     if inp.screening.dgf_base_only:
@@ -352,6 +366,14 @@ def screen(
             potentials,
             [c.site_id for c in candidates],
         )
+        # Unlisted variants are already gone; a listed one must have a priced base.
+        not_variants = sorted(set(inp.screening.variants or ()) - set(inherited))
+        if not_variants:
+            raise PipelineError(
+                "screening.variants names " + ", ".join(not_variants)
+                + ", which is not a variant of a priced base; the variants "
+                "are " + (", ".join(inherited) or "none")
+            )
         if inherited:
             warnings.append(
                 "screening.dgf_base_only: Delta G_f is computed on the bare "
@@ -795,6 +817,9 @@ def _assumptions(
         "screening_include": list(inp.screening.include),
         "screening_exclude": list(inp.screening.exclude),
         "screening_dgf_base_only": inp.screening.dgf_base_only,
+        "screening_variants": (
+            None if inp.screening.variants is None else list(inp.screening.variants)
+        ),
         "xanes_energy_shift_ev": screen_stage.result.energy_shift_ev,
         "xanes_shift_was_auto": screen_stage.result.shift_was_auto,
         "xanes_normalisation": inp.xanes.normalisation,

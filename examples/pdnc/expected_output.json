@@ -20,6 +20,7 @@
     "screening_include": [],
     "screening_exclude": [],
     "screening_dgf_base_only": false,
+    "screening_variants": null,
     "xanes_energy_shift_ev": 7.8,
     "xanes_shift_was_auto": false,
     "xanes_normalisation": "minmax",
@@ -423,7 +424,12 @@
             "PdN4C10": 59.959184556593016,
             "PdN4C10+1N": 40.040815443406984
           },
-          "r_squared": 0.9859212787849616
+          "r_squared": 0.9859212787849616,
+          "fractions_with_reference_percent": {
+            "PdN4C10": 38.73483017560116,
+            "N-doped pyridinic": 35.39800372194697,
+            "PdN4C10+1N": 25.86716610245187
+          }
         },
         {
           "group": "coherent",
@@ -435,7 +441,12 @@
             "PdN4C10": 51.43967767477606,
             "PdN4C10+1N": 48.560322325223936
           },
-          "r_squared": 0.9768532817761725
+          "r_squared": 0.9768532817761725,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 53.736519204083514,
+            "PdN4C10": 23.79778540255318,
+            "PdN4C10+1N": 22.465695393363323
+          }
         },
         {
           "group": "width",
@@ -447,7 +458,12 @@
             "PdN4C10": 53.61901469369508,
             "PdN4C10+1N": 46.380985306304915
           },
-          "r_squared": 0.9640764971036964
+          "r_squared": 0.9640764971036964,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 44.05544123760423,
+            "PdN4C10": 29.996921183132486,
+            "PdN4C10+1N": 25.94763757926328
+          }
         },
         {
           "group": "width",
@@ -459,7 +475,12 @@
             "PdN4C10": 66.72868072526454,
             "PdN4C10+1N": 33.271319274735454
           },
-          "r_squared": 0.9924433764312893
+          "r_squared": 0.9924433764312893,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 42.241444462382304,
+            "PdN4C10": 38.54152211622154,
+            "PdN4C10+1N": 19.217033421396156
+          }
         },
         {
           "group": "combined",
@@ -471,7 +492,12 @@
             "PdN4C10": 56.04753288782289,
             "PdN4C10+1N": 43.952467112177104
           },
-          "r_squared": 0.9711957614906455
+          "r_squared": 0.9711957614906455,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 36.226517875873014,
+            "PdN4C10": 35.743463367229936,
+            "PdN4C10+1N": 28.030018756897043
+          }
         },
         {
           "group": "combined",
@@ -483,7 +509,12 @@
             "PdN4C10": 66.34853129584074,
             "PdN4C10+1N": 33.65146870415926
           },
-          "r_squared": 0.9930025897011369
+          "r_squared": 0.9930025897011369,
+          "fractions_with_reference_percent": {
+            "PdN4C10": 44.48900213054622,
+            "N-doped pyridinic": 32.94651552696053,
+            "PdN4C10+1N": 22.564482342493243
+          }
         },
         {
           "group": "combined",
@@ -495,7 +526,12 @@
             "PdN4C10+1N": 53.04159784275015,
             "PdN4C10": 46.95840215724985
           },
-          "r_squared": 0.9510756741468923
+          "r_squared": 0.9510756741468923,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 52.728304961602944,
+            "PdN4C10+1N": 25.073662375717834,
+            "PdN4C10": 22.198032662679225
+          }
         },
         {
           "group": "combined",
@@ -507,7 +543,12 @@
             "PdN4C10": 63.69950335580929,
             "PdN4C10+1N": 36.300496644190716
           },
-          "r_squared": 0.9904494373441701
+          "r_squared": 0.9904494373441701,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 52.582930421845056,
+            "PdN4C10": 30.204437827163193,
+            "PdN4C10+1N": 17.212631750991754
+          }
         },
         {
           "group": "independent",
@@ -524,7 +565,12 @@
             "PdN4C10": 59.959184556593016,
             "PdN4C10+1N": 40.040815443406984
           },
-          "r_squared": 0.9859212787849616
+          "r_squared": 0.9859212787849616,
+          "fractions_with_reference_percent": {
+            "PdN4C10": 38.73483017560116,
+            "N-doped pyridinic": 35.39800372194697,
+            "PdN4C10+1N": 25.86716610245187
+          }
         },
         {
           "group": "independent",
@@ -541,7 +587,12 @@
             "PdN4C10+1N": 83.42572658715213,
             "PdN4C10": 16.574273412847884
           },
-          "r_squared": 0.9745975145105628
+          "r_squared": 0.9745975145105628,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 57.39370687946312,
+            "PdN4C10+1N": 35.54460960765594,
+            "PdN4C10": 7.061683512880944
+          }
         },
         {
           "group": "independent",
@@ -558,7 +609,12 @@
             "PdN4C10": 59.23279986885762,
             "PdN4C10+1N": 40.76720013114239
           },
-          "r_squared": 0.9879815908793741
+          "r_squared": 0.9879815908793741,
+          "fractions_with_reference_percent": {
+            "PdN4C10": 38.64925805231062,
+            "N-doped pyridinic": 34.750242875771,
+            "PdN4C10+1N": 26.600499071918392
+          }
         },
         {
           "group": "independent",
@@ -575,7 +631,12 @@
             "PdN4C10+1N": 80.21721612371938,
             "PdN4C10": 19.782783876280607
           },
-          "r_squared": 0.976267769092791
+          "r_squared": 0.976267769092791,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 55.98871701019888,
+            "PdN4C10+1N": 35.30462599474903,
+            "PdN4C10": 8.706656995052086
+          }
         },
         {
           "group": "independent",
@@ -592,7 +653,12 @@
             "PdN4C10": 59.959184556593016,
             "PdN4C10+1N": 40.040815443406984
           },
-          "r_squared": 0.9859212787849616
+          "r_squared": 0.9859212787849616,
+          "fractions_with_reference_percent": {
+            "PdN4C10": 38.73483017560116,
+            "N-doped pyridinic": 35.39800372194697,
+            "PdN4C10+1N": 25.86716610245187
+          }
         },
         {
           "group": "independent",
@@ -609,7 +675,12 @@
             "PdN4C10+1N": 63.441112690842814,
             "PdN4C10": 36.558887309157186
           },
-          "r_squared": 0.9736947655646332
+          "r_squared": 0.9736947655646332,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 52.50656877479314,
+            "PdN4C10+1N": 30.130361224331168,
+            "PdN4C10": 17.3630700008757
+          }
         },
         {
           "group": "independent",
@@ -626,7 +697,12 @@
             "PdN4C10": 64.23920041414073,
             "PdN4C10+1N": 35.76079958585926
           },
-          "r_squared": 0.9869779902923397
+          "r_squared": 0.9869779902923397,
+          "fractions_with_reference_percent": {
+            "PdN4C10": 42.80222223329719,
+            "N-doped pyridinic": 33.370555739552636,
+            "PdN4C10+1N": 23.82722202715017
+          }
         },
         {
           "group": "independent",
@@ -643,7 +719,12 @@
             "PdN4C10+1N": 61.44737056651341,
             "PdN4C10": 38.552629433486594
           },
-          "r_squared": 0.9737358798484335
+          "r_squared": 0.9737358798484335,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 51.7891793592559,
+            "PdN4C10+1N": 29.6242816122749,
+            "PdN4C10": 18.586539028469204
+          }
         },
         {
           "group": "independent",
@@ -660,7 +741,12 @@
             "PdN4C10": 67.21313088246156,
             "PdN4C10+1N": 32.78686911753845
           },
-          "r_squared": 0.9851796816813867
+          "r_squared": 0.9851796816813867,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 42.723052600357185,
+            "PdN4C10": 38.49762962120057,
+            "PdN4C10+1N": 18.779317778442238
+          }
         },
         {
           "group": "independent",
@@ -677,7 +763,12 @@
             "PdN4C10+1N": 62.635729319147956,
             "PdN4C10": 37.36427068085204
           },
-          "r_squared": 0.9756004910557603
+          "r_squared": 0.9756004910557603,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 56.59552996343068,
+            "PdN4C10+1N": 27.186706364516294,
+            "PdN4C10": 16.217763672053035
+          }
         },
         {
           "group": "independent",
@@ -694,7 +785,12 @@
             "PdN4C10": 74.70175089464037,
             "PdN4C10+1N": 25.298249105359623
           },
-          "r_squared": 0.9903294101953788
+          "r_squared": 0.9903294101953788,
+          "fractions_with_reference_percent": {
+            "PdN4C10": 44.213329738492796,
+            "N-doped pyridinic": 40.81352952375716,
+            "PdN4C10+1N": 14.97314073775004
+          }
         },
         {
           "group": "independent",
@@ -711,7 +807,12 @@
             "PdN4C10+1N": 62.63279819868376,
             "PdN4C10": 37.36720180131624
           },
-          "r_squared": 0.9775371116887962
+          "r_squared": 0.9775371116887962,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 55.57357468554288,
+            "PdN4C10+1N": 27.825513314091857,
+            "PdN4C10": 16.60091200036526
+          }
         },
         {
           "group": "independent",
@@ -728,7 +829,12 @@
             "PdN4C10": 67.21313088246156,
             "PdN4C10+1N": 32.78686911753845
           },
-          "r_squared": 0.9851796816813867
+          "r_squared": 0.9851796816813867,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 42.723052600357185,
+            "PdN4C10": 38.49762962120057,
+            "PdN4C10+1N": 18.779317778442238
+          }
         },
         {
           "group": "independent",
@@ -745,7 +851,12 @@
             "PdN4C10+1N": 62.635729319147956,
             "PdN4C10": 37.36427068085204
           },
-          "r_squared": 0.9756004910557603
+          "r_squared": 0.9756004910557603,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 56.59552996343068,
+            "PdN4C10+1N": 27.186706364516294,
+            "PdN4C10": 16.217763672053035
+          }
         },
         {
           "group": "independent",
@@ -762,7 +873,12 @@
             "PdN4C10": 74.70175089464037,
             "PdN4C10+1N": 25.298249105359623
           },
-          "r_squared": 0.9903294101953788
+          "r_squared": 0.9903294101953788,
+          "fractions_with_reference_percent": {
+            "PdN4C10": 44.213329738492796,
+            "N-doped pyridinic": 40.81352952375716,
+            "PdN4C10+1N": 14.97314073775004
+          }
         },
         {
           "group": "independent",
@@ -779,9 +895,33 @@
             "PdN4C10": 51.43967767477606,
             "PdN4C10+1N": 48.560322325223936
           },
-          "r_squared": 0.9768532817761725
+          "r_squared": 0.9768532817761725,
+          "fractions_with_reference_percent": {
+            "N-doped pyridinic": 53.736519204083514,
+            "PdN4C10": 23.79778540255318,
+            "PdN4C10+1N": 22.465695393363323
+          }
         }
-      ]
+      ],
+      "one_at_a_time_envelope_with_reference_percent": {
+        "N-doped pyridinic": [
+          35.39800372194697,
+          53.736519204083514
+        ],
+        "PdN4C10": [
+          23.79778540255318,
+          38.73483017560116
+        ],
+        "PdN4C10+1N": [
+          19.217033421396156,
+          25.94763757926328
+        ]
+      }
+    },
+    "fractions_with_reference_percent": {
+      "N-doped pyridinic": 43.741591961627805,
+      "PdN4C10": 33.338108693510534,
+      "PdN4C10+1N": 22.92029934486168
     }
   },
   "boltzmann": {

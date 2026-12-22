@@ -176,6 +176,9 @@ def _distribution_to_dict(stage) -> dict[str, Any]:
     amplitudes = result.amplitudes_percent
     out: dict[str, Any] = {
         "fractions_percent": _fractions(result.fractions),
+        "fractions_with_reference_percent": _fractions(
+            result.fractions_with_reference
+        ),
         "r_squared": float(result.r_squared),
         "sigma_ev": float(result.sigma_ev),
         "fwhm_ev": float(result.fwhm_ev),
@@ -194,6 +197,9 @@ def _distribution_to_dict(stage) -> dict[str, Any]:
         sweep = stage.sensitivity
         out["sensitivity"] = {
             "one_at_a_time_envelope_percent": _spans(sweep.envelope),
+            "one_at_a_time_envelope_with_reference_percent": _spans(
+                sweep.envelope_with_reference
+            ),
             "combined_extremes_percent": _spans(sweep.combined_extremes),
             "independent_extremes_percent": _spans(sweep.independent_extremes),
             "rows": [
@@ -206,6 +212,9 @@ def _distribution_to_dict(stage) -> dict[str, Any]:
                         None if row.shifts is None else _floats(row.shifts)
                     ),
                     "fractions_percent": _fractions(row.fractions),
+                    "fractions_with_reference_percent": _fractions(
+                        row.fractions_with_reference
+                    ),
                     "r_squared": _num(row.r_squared),
                 }
                 for row in sweep.rows
@@ -589,17 +598,58 @@ def to_markdown(result, *, figures: Sequence[Path] = ()) -> str:
         if distribution.sensitivity is not None
         else {}
     )
-    rows = []
-    for site, percent in fractions.items():
-        span = envelope.get(site)
-        rows.append(
-            [
-                site,
-                _f(percent, 1) + " %",
-                "--" if span is None else _f(span[0], 1) + "--" + _f(span[1], 1) + " %",
-            ]
+
+    def _result_rows(
+        shares: Mapping[str, float], spans: Mapping[str, tuple[float, float]]
+    ) -> list[list[str]]:
+        out = []
+        for site, percent in shares.items():
+            span = spans.get(site)
+            out.append(
+                [
+                    site,
+                    _f(percent, 1) + " %",
+                    "--" if span is None else _f(span[0], 1) + "--" + _f(span[1], 1) + " %",
+                ]
+            )
+        return out
+
+    reference_labels = [
+        peak.label for peak in distribution.result.peaks if peak.is_reference
+    ]
+    if reference_labels:
+        lines.append(
+            "### Including the metal-free peak (" + ", ".join(reference_labels)
+            + ")"
         )
-    lines += _table(["site", "abundance", "one-at-a-time range"], rows)
+        lines.append("")
+        lines.append(
+            "Percent of the whole fitted " + inp.xps.fit_peak + " envelope, "
+            "metal-free nitrogen included as a component of its own."
+        )
+        lines.append("")
+        lines += _table(
+            ["component", "abundance", "one-at-a-time range"],
+            _result_rows(
+                distribution.result.fractions_with_reference,
+                distribution.sensitivity.envelope_with_reference
+                if distribution.sensitivity is not None
+                else {},
+            ),
+        )
+        lines.append("")
+        lines.append("### Metal sites only (metal-free peak removed)")
+        lines.append("")
+        lines.append(
+            "The metal-free peak removed after the fit and the metal sites "
+            "renormalised to 100 % (PDF section 3.1). This is the distribution "
+            "used by steps [E] and [F]."
+        )
+        lines.append("")
+    lines += _table(
+        ["site", "abundance", "one-at-a-time range"],
+        _result_rows(fractions, envelope),
+    )
     lines.append("")
     lines.append(
         "Fit quality R^2 = " + _f(distribution.result.r_squared, 4)
@@ -723,7 +773,9 @@ def to_markdown(result, *, figures: Sequence[Path] = ()) -> str:
                 _f(peak.position_ev, 2),
                 _f(peak.delta_exp_ev, 2),
                 _f(amplitudes[index], 1),
-                "reference (removed after the fit)" if peak.is_reference else "",
+                "metal-free reference (removed for the metal-site distribution)"
+                if peak.is_reference
+                else "",
             ]
         )
     lines += _table(

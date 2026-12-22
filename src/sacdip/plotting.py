@@ -308,7 +308,7 @@ def distribution_figure(result, path: Path) -> Path:
                 + "  "
                 + format(100.0 * weight, ".1f")
                 + " %"
-                + (" [removed after the fit]" if peak.is_reference else "")
+                + (" [metal-free]" if peak.is_reference else "")
             )
             line, = axes.plot(grid, component, style, linewidth=1.2, label=label)
             axes.fill_between(

@@ -22,6 +22,9 @@ The order of operations is the paper's, and it matters:
    dropped from the distribution -- but only after they have absorbed their
    share of the envelope.  Removing before the fit, or never adding it, both
    change the answer.
+   The fit's share of the reference peak is kept as well: ``fractions_with_reference``
+   is the same distribution before step 4, with the metal-free pyridinic N as
+   an entry of its own, so the report can give both.
 5. Sum the peaks of a site that has more than one unique N-Pd environment
    (PDF section 2.1.3: "if a structure contains more than one unique N-Pd peak
    ...), their respective distributions are summed").
@@ -157,6 +160,11 @@ class DistributionResult:
         ``site_id -> percent`` after the reference peak is removed and the rest
         renormalised, with a site's several environments summed.  This is the
         published distribution.
+    fractions_with_reference:
+        The same, but before the reference peak is removed: percent of the whole
+        fitted envelope, with the metal-free peak as an entry under its own
+        label, summing to 100 over every peak.  Identical to ``fractions`` when
+        no reference peak was fitted.
     r_squared:
         Fit quality against the area-normalised experimental peak.
     sigma_ev, fwhm_ev, lineshape, gamma_ev, solver:
@@ -171,6 +179,7 @@ class DistributionResult:
     reported_peaks: tuple[Peak, ...]
     weights: np.ndarray
     fractions: Mapping[str, float]
+    fractions_with_reference: Mapping[str, float]
     r_squared: float
     sigma_ev: float
     fwhm_ev: float
@@ -385,13 +394,19 @@ def build_peaks(
 
 
 def site_fractions(
-    weights: Sequence[float] | np.ndarray, peaks: Sequence[Peak]
+    weights: Sequence[float] | np.ndarray,
+    peaks: Sequence[Peak],
+    *,
+    keep_reference: bool = False,
 ) -> dict[str, float]:
     """Remove the reference peak, renormalise, and sum each site's peaks.
 
     Steps 4 and 5 of the module docstring, in that order.  Returns
     ``site_id -> percent``, summing to 100 over the non-reference peaks, in
     decreasing order of contribution.
+
+    ``keep_reference`` skips step 4: the reference peak stays in under its own
+    label and the percentages are of the whole fitted envelope.
 
     Generalised from
     ``reviewer_response_sensitivity/xps_sensitivity.py::two_site_fractions``,
@@ -412,7 +427,8 @@ def site_fractions(
             + str(len(peaks))
         )
 
-    total = float(sum(wi for wi, peak in zip(w, peaks) if not peak.is_reference))
+    kept = [keep_reference or not peak.is_reference for peak in peaks]
+    total = float(sum(wi for wi, keep in zip(w, kept) if keep))
     if not total > 0.0:
         raise DistributionError(
             "every candidate amplitude was fitted to zero; the experimental peak "
@@ -421,8 +437,8 @@ def site_fractions(
         )
 
     summed: dict[str, float] = {}
-    for weight, peak in zip(w, peaks):
-        if peak.is_reference:
+    for weight, peak, keep in zip(w, peaks, kept):
+        if not keep:
             continue
         summed[peak.label] = summed.get(peak.label, 0.0) + 100.0 * float(weight) / total
     return dict(sorted(summed.items(), key=lambda kv: (-kv[1], kv[0])))
@@ -583,6 +599,9 @@ def distribution(
         result = fit_module.solve(x, y, positions, shape, solver=solver)
 
     fractions = site_fractions(result.weights, peaks)
+    fractions_with_reference = site_fractions(
+        result.weights, peaks, keep_reference=True
+    )
 
     warnings = _resolution_warnings(
         list(peaks),
@@ -605,6 +624,7 @@ def distribution(
         reported_peaks=tuple(reported_peaks),
         weights=result.weights,
         fractions=fractions,
+        fractions_with_reference=fractions_with_reference,
         r_squared=result.r_squared,
         sigma_ev=float(sigma_ev),
         fwhm_ev=fwhm_ev,
@@ -639,6 +659,9 @@ class SensitivityRow:
         ``None`` elsewhere.
     fractions:
         The resulting distribution.
+    fractions_with_reference:
+        The same before the reference peak is removed
+        (:attr:`DistributionResult.fractions_with_reference`).
     r_squared:
         Fit quality of the perturbed fit.  Worth reading: several perturbed
         fits agree with experiment *better* than the published one, which is
@@ -651,6 +674,7 @@ class SensitivityRow:
     sigma_ev: float
     shifts: tuple[float, ...] | None
     fractions: Mapping[str, float]
+    fractions_with_reference: Mapping[str, float]
     r_squared: float
 
 
@@ -670,6 +694,9 @@ class SensitivityResult:
         alone, together with the reference fit.  This is the range PDF section
         3.1 reports, and the reason it is defined this way rather than over
         everything is spelled out in :func:`sensitivity`.
+    envelope_with_reference:
+        The same one-at-a-time span over ``fractions_with_reference``, so the
+        metal-free peak has a range too.
     combined_extremes:
         ``site_id -> (low, high)`` over the combined shift x width grid.  Wider
         than ``envelope``; its lower corner is the paper's separately reported
@@ -685,6 +712,7 @@ class SensitivityResult:
     reference: DistributionResult
     rows: tuple[SensitivityRow, ...]
     envelope: Mapping[str, tuple[float, float]]
+    envelope_with_reference: Mapping[str, tuple[float, float]]
     combined_extremes: Mapping[str, tuple[float, float]]
     independent_extremes: Mapping[str, tuple[float, float]]
     warnings: tuple[str, ...]
@@ -793,9 +821,13 @@ def sensitivity(
         reported_peaks=reported_peaks, normalise=False,
     )
     labels = list(reference.fractions)
+    labels_with_reference = list(reference.fractions_with_reference)
 
     rows: list[SensitivityRow] = []
     one_at_a_time: list[Mapping[str, float]] = [reference.fractions]
+    one_at_a_time_with_reference: list[Mapping[str, float]] = [
+        reference.fractions_with_reference
+    ]
 
     shifts_to_try = (
         (-be_uncertainty_ev, be_uncertainty_ev) if be_uncertainty_ev > 0.0 else ()
@@ -807,10 +839,13 @@ def sensitivity(
                 group="coherent",
                 variant="all peaks shifted " + format(shift, "+.2f") + " eV",
                 shift_ev=float(shift), sigma_ev=float(sigma_ev), shifts=None,
-                fractions=result.fractions, r_squared=result.r_squared,
+                fractions=result.fractions,
+                fractions_with_reference=result.fractions_with_reference,
+                r_squared=result.r_squared,
             )
         )
         one_at_a_time.append(result.fractions)
+        one_at_a_time_with_reference.append(result.fractions_with_reference)
 
     for fraction in sigma_fractions:
         sigma = float(sigma_ev) * (1.0 + float(fraction))
@@ -822,10 +857,13 @@ def sensitivity(
                 + format(100.0 * fraction, "+.0f") + " %, FWHM "
                 + format(GAUSSIAN_FWHM_PER_SIGMA * sigma, ".2f") + " eV)",
                 shift_ev=0.0, sigma_ev=sigma, shifts=None,
-                fractions=result.fractions, r_squared=result.r_squared,
+                fractions=result.fractions,
+                fractions_with_reference=result.fractions_with_reference,
+                r_squared=result.r_squared,
             )
         )
         one_at_a_time.append(result.fractions)
+        one_at_a_time_with_reference.append(result.fractions_with_reference)
 
     combined: list[Mapping[str, float]] = []
     for shift in shifts_to_try:
@@ -839,7 +877,9 @@ def sensitivity(
                     + format(sigma, ".3f") + " eV ("
                     + format(100.0 * fraction, "+.0f") + " %)",
                     shift_ev=float(shift), sigma_ev=sigma, shifts=None,
-                    fractions=result.fractions, r_squared=result.r_squared,
+                    fractions=result.fractions,
+                    fractions_with_reference=result.fractions_with_reference,
+                    r_squared=result.r_squared,
                 )
             )
             combined.append(result.fractions)
@@ -857,7 +897,9 @@ def sensitivity(
                         for peak, d in zip(peaks, shifts)
                     ),
                     shift_ev=float("nan"), sigma_ev=float(sigma_ev), shifts=shifts,
-                    fractions=result.fractions, r_squared=result.r_squared,
+                    fractions=result.fractions,
+                    fractions_with_reference=result.fractions_with_reference,
+                    r_squared=result.r_squared,
                 )
             )
             independent.append(result.fractions)
@@ -866,6 +908,9 @@ def sensitivity(
         reference=reference,
         rows=tuple(rows),
         envelope=_span(one_at_a_time, labels),
+        envelope_with_reference=_span(
+            one_at_a_time_with_reference, labels_with_reference
+        ),
         combined_extremes=_span(combined or one_at_a_time, labels),
         independent_extremes=_span(independent or one_at_a_time, labels),
         warnings=reference.warnings,

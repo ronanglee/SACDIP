@@ -258,12 +258,21 @@ class ScreeningInput:
         (``X_O2``) takes the Delta G_f -- and so the verdict -- of its base
         (``X``).  Forcing ``X`` through ``include`` forces its variants
         too.  See :func:`sacdip.thermo.formation.formation_energies_from_bases`.
+    variants:
+        ``screening.variants``, default ``None``.  ``None`` keeps every
+        adsorbate-bearing site (``X_O2``, ``X_O2_bridge``, ...) and, under
+        ``dgf_base_only``, lets each take its base's Delta G_f.  A list keeps
+        only the adsorbate sites it names: every other one is removed from the
+        candidates before step [A], so it gets no R-factor, screen row, peak or
+        performance.  ``[]`` analyses the bare sites alone.  A non-empty list
+        needs ``dgf_base_only``, the only way a variant gets a Delta G_f.
     """
 
     criterion: str
     include: tuple[str, ...]
     exclude: tuple[str, ...]
     dgf_base_only: bool = False
+    variants: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -415,6 +424,24 @@ def _choice(value: Any, allowed: Sequence[str], where: str) -> str:
             where + " must be one of " + ", ".join(allowed) + "; got " + repr(value)
         )
     return text
+
+
+def is_adsorbate_site(site_id: str) -> bool:
+    """True for a site carrying an ORR adsorbate: ``X_O2``, ``X_O2_bridge``, ``X_porp_OH``.
+
+    Read from the name, so it holds whether or not the bare ``X`` is in any
+    database.  ``X_porp`` is not one: ``porp`` names a structure, not an adsorbate.
+    """
+    adsorbates = set(schema.ORR_ADSORBATES) - {"clean"}
+    return any(token in adsorbates for token in site_id.split("_")[1:])
+
+
+def dropped_variants(inp: "SacdipInput", site_ids: Sequence[str]) -> list[str]:
+    """The adsorbate sites ``screening.variants`` leaves out, in the order given."""
+    if inp.screening.variants is None:
+        return []
+    keep = set(inp.screening.variants)
+    return [s for s in site_ids if is_adsorbate_site(s) and s not in keep]
 
 
 def _string_list(value: Any, where: str) -> tuple[str, ...]:
@@ -664,7 +691,7 @@ def _parse_xanes(block: Mapping[str, Any], base: Path) -> XanesInput:
 def _parse_screening(block: Mapping[str, Any]) -> ScreeningInput:
     """Build :class:`ScreeningInput`."""
     where = "screening"
-    _check_keys(block, ("criterion", "sites", "dgf_base_only"), where)
+    _check_keys(block, ("criterion", "sites", "dgf_base_only", "variants"), where)
     sites = _require_mapping(block.get("sites"), where + ".sites")
     _check_keys(sites, ("include", "exclude"), where + ".sites")
     base_only = block.get("dgf_base_only", False)
@@ -672,6 +699,15 @@ def _parse_screening(block: Mapping[str, Any]) -> ScreeningInput:
         raise InputError(
             where + ".dgf_base_only must be true or false; got " + repr(base_only)
         )
+    variants = None
+    if block.get("variants") is not None:
+        variants = _string_list(block["variants"], where + ".variants")
+        if variants and not base_only:
+            raise InputError(
+                where + ".variants lists sites but needs " + where + ".dgf_base_only: "
+                "true to give them a Delta G_f; use variants: [] to drop every "
+                "adsorbate site"
+            )
     return ScreeningInput(
         criterion=_choice(
             block.get("criterion", CRITERIA[0]), CRITERIA, where + ".criterion"
@@ -679,6 +715,7 @@ def _parse_screening(block: Mapping[str, Any]) -> ScreeningInput:
         include=_string_list(sites.get("include"), where + ".sites.include"),
         exclude=_string_list(sites.get("exclude"), where + ".sites.exclude"),
         dgf_base_only=base_only,
+        variants=variants,
     )
 
 
@@ -1034,14 +1071,22 @@ def _validate_against_databases(
         )
 
     known = {candidate.site_id for candidate in candidates}
+    dropped = dropped_variants(inp, sorted(known))
+    if dropped:
+        notes.append(
+            "screening.variants leaves out " + ", ".join(dropped)
+            + "; they are removed from every step"
+        )
+        known -= set(dropped)
     for name, given in (
-        ("include", inp.screening.include),
-        ("exclude", inp.screening.exclude),
+        ("sites.include", inp.screening.include),
+        ("sites.exclude", inp.screening.exclude),
+        ("variants", inp.screening.variants or ()),
     ):
         unknown = sorted(set(given) - known)
         if unknown:
             errors.append(
-                "screening.sites." + name + " names " + ", ".join(unknown)
+                "screening." + name + " names " + ", ".join(unknown)
                 + ", which is not a candidate; candidates are "
                 + ", ".join(sorted(known))
             )
